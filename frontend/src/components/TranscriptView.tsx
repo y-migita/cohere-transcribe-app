@@ -1,0 +1,102 @@
+import { Button } from "@ui-sdk/react/button"
+import {
+  ScrollArea,
+  ScrollAreaContent,
+  ScrollAreaScrollbar,
+  ScrollAreaThumb,
+  ScrollAreaViewport,
+} from "@ui-sdk/react/scroll-area"
+import { toast } from "@ui-sdk/react/toast"
+import { AlertTriangleIcon, MicIcon, RotateCwIcon } from "lucide-react"
+import { Retry } from "../../wailsjs/go/main/App"
+import type { Segment } from "../hooks/useLive"
+import { errorMessage, formatClock } from "../lib/format"
+
+type Props = {
+  segments: Segment[]
+  recording: boolean
+  speaking: boolean
+}
+
+export function TranscriptView({ segments, recording, speaking }: Props) {
+  const visible = segments.filter((s) => s.status !== "done" || s.text.trim() !== "")
+
+  return (
+    <ScrollArea className="min-h-0 flex-1 rounded-none border-0" stickToEnd>
+      <ScrollAreaViewport role="region" aria-label="文字起こし" className="h-full">
+        <ScrollAreaContent>
+          <ol className="selectable mx-auto flex max-w-3xl flex-col gap-1 px-6 py-6">
+            {visible.length === 0 && <EmptyState recording={recording} />}
+            {visible.map((s) => (
+              <SegmentRow key={s.seq} segment={s} />
+            ))}
+            {recording && (
+              <li className="flex items-center gap-3 py-2 pl-[5.5rem] text-sm text-muted-fg">
+                <span
+                  className={`size-2 rounded-full ${speaking ? "bg-rec rec-dot" : "bg-muted-fg/40"}`}
+                  aria-hidden="true"
+                />
+                {speaking ? "聞き取り中…" : "待機中"}
+              </li>
+            )}
+          </ol>
+        </ScrollAreaContent>
+      </ScrollAreaViewport>
+      <ScrollAreaScrollbar>
+        <ScrollAreaThumb />
+      </ScrollAreaScrollbar>
+    </ScrollArea>
+  )
+}
+
+function SegmentRow({ segment: s }: { segment: Segment }) {
+  return (
+    <li className="group grid grid-cols-[4.5rem_1fr] gap-4 rounded-lg px-2 py-2 hover:bg-muted/60">
+      <time className="pt-0.5 font-mono text-xs tabular-nums text-muted-fg" dateTime={String(s.wallTime)}>
+        {formatClock(String(s.wallTime))}
+      </time>
+      {s.status === "done" && <p className="text-[15px] leading-relaxed">{s.text}</p>}
+      {s.status === "pending" && (
+        <div className="flex flex-col gap-2 py-1.5" aria-label="文字起こし中">
+          <div className="h-3 w-4/5 animate-pulse rounded bg-muted" />
+          <div className="h-3 w-2/5 animate-pulse rounded bg-muted" />
+          {s.attempts > 1 && <span className="text-xs text-muted-fg">再試行中({s.attempts} 回目)</span>}
+        </div>
+      )}
+      {s.status === "failed" && (
+        <div className="flex items-start justify-between gap-3">
+          <p className="flex items-start gap-2 text-sm text-[var(--ui-destructive)]">
+            <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{s.error || "文字起こしに失敗しました"}</span>
+          </p>
+          <Button
+            onClick={() =>
+              Retry(s.seq).catch((e) => toast.error("再送できませんでした", { description: errorMessage(e) }))
+            }
+          >
+            <RotateCwIcon className="size-4" aria-hidden="true" />
+            再送
+          </Button>
+        </div>
+      )}
+    </li>
+  )
+}
+
+function EmptyState({ recording }: { recording: boolean }) {
+  return (
+    <li className="flex flex-col items-center gap-3 py-24 text-center text-muted-fg">
+      <MicIcon className="size-8" aria-hidden="true" />
+      {recording ? (
+        <p>話し始めると、区切りごとにここへ文字起こしが追加されます。</p>
+      ) : (
+        <>
+          <p className="text-fg">会議名を入れて「録音開始」を押してください。</p>
+          <p className="text-sm">
+            発話の切れ目で区切ってこの Mac の Transcribe 2 に送り、数秒〜十数秒遅れで追記していきます。
+          </p>
+        </>
+      )}
+    </li>
+  )
+}
