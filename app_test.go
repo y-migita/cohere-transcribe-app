@@ -15,7 +15,9 @@ import (
 
 	"live-transcribe/internal/asr"
 	"live-transcribe/internal/config"
+	"live-transcribe/internal/filesource"
 	"live-transcribe/internal/live"
+	"live-transcribe/internal/models"
 )
 
 type event struct {
@@ -24,16 +26,20 @@ type event struct {
 }
 
 type harness struct {
-	app       *App
-	dir       string
-	mu        sync.Mutex
-	events    []event
-	quits     int
-	shows     int
-	logs      []string
-	src       *scriptedSource
-	client    *fakeClient
-	serverURL string
+	app     *App
+	dir     string
+	mu      sync.Mutex
+	events  []event
+	quits   int
+	shows   int
+	logs    []string
+	src     *scriptedSource
+	client  *fakeClient
+	modelID string
+	// diarized は話者分離に渡された音声のサンプル数(呼ばれなければ 0)
+	diarized int
+	spans    []live.SpeakerSpan
+	diarErr  error
 }
 
 // scriptedSource は渡した音声を流し、Stop まで無音を流し続ける入力です。
@@ -95,6 +101,8 @@ type fakeClient struct {
 	reqs []asr.Request
 	err  error
 	gate chan struct{} // nil でなければ、閉じられるまで応答を返さない
+	// words があると、本文全体を 1 語にした単語の時刻も返す(話者分離のテスト用)
+	words bool
 }
 
 func (c *fakeClient) Transcribe(ctx context.Context, req asr.Request) (*asr.Result, error) {
@@ -112,7 +120,14 @@ func (c *fakeClient) Transcribe(ctx context.Context, req asr.Request) (*asr.Resu
 	if err != nil {
 		return nil, err
 	}
-	return &asr.Result{Text: "発話 " + req.FileName}, nil
+	res := &asr.Result{Text: "発話 " + req.FileName}
+	c.mu.Lock()
+	words := c.words
+	c.mu.Unlock()
+	if words {
+		res.Words = []asr.Word{{Word: res.Text, Start: 0.2, End: 1}}
+	}
+	return res, nil
 }
 
 func tone(sec float64) []int16 {
@@ -142,18 +157,35 @@ func newHarness(t *testing.T) *harness {
 			return &config.Store{Path: filepath.Join(h.dir, "config", "settings.json")}, nil
 		},
 		newSource: func(string) live.Source { return h.src },
-		newClient: func(url string) live.Transcriber {
+		newTranscriber: func(id string) (live.Transcriber, error) {
 			h.mu.Lock()
-			h.serverURL = url
+			h.modelID = id
 			h.mu.Unlock()
-			return h.client
+			return h.client, nil
 		},
-		quitAfter:   time.Hour,
-		cancelGrace: time.Hour,
-		stopWait:    time.Second,
-		show:        func(context.Context) { h.mu.Lock(); h.shows++; h.mu.Unlock() },
-		reserveFile: reserveFile,
-		writeFile:   func(path string, data []byte) error { return os.WriteFile(path, data, 0o644) },
+		diarize: func(ctx context.Context, id string, pcm []float32) ([]live.SpeakerSpan, error) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			h.diarized = len(pcm)
+			return h.spans, h.diarErr
+		},
+		newModels: func() (*models.Store, error) { return &models.Store{Dir: filepath.Join(h.dir, "models")}, nil },
+		installed: func(*models.Store, models.Entry) bool { return true },
+		convertAudio: func(_ context.Context, in, out string) error {
+			b, err := os.ReadFile(in)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(out, b, 0o600)
+		},
+		newFileSource: func(path string, onEnd func()) live.Source { return &filesource.Paced{Path: path, OnEnd: onEnd} },
+		openAudioFile: func(context.Context) (string, error) { return "", nil },
+		quitAfter:     time.Hour,
+		cancelGrace:   time.Hour,
+		stopWait:      time.Second,
+		show:          func(context.Context) { h.mu.Lock(); h.shows++; h.mu.Unlock() },
+		reserveFile:   reserveFile,
+		writeFile:     func(path string, data []byte) error { return os.WriteFile(path, data, 0o644) },
 	}
 	h.app = newApp(p)
 	h.app.startup(context.Background())
@@ -224,8 +256,8 @@ func TestRecordingFlowAutosavesInOrder(t *testing.T) {
 		t.Error("starting twice must fail")
 	}
 	h.mu.Lock()
-	if h.serverURL != config.DefaultServerURL {
-		t.Errorf("server url = %q", h.serverURL)
+	if h.modelID != config.DefaultModel {
+		t.Errorf("model = %q", h.modelID)
 	}
 	h.mu.Unlock()
 
@@ -326,26 +358,27 @@ func TestCloseWhenIdleIsAllowed(t *testing.T) {
 
 func TestUpdateSettingsValidatesAndPersists(t *testing.T) {
 	h := newHarness(t)
-	in := SettingsInput{ServerURL: " http://127.0.0.1:8123 ", Model: " mlx-community/cohere-transcribe-2.0-8bit ", Language: "en",
+	in := SettingsInput{Model: " " + models.Transcribe2Nano + " ", Diarizer: models.Sortformer4, Language: "en",
 		DeviceID: "dev", SaveDir: "", MinSeconds: 5, MaxSeconds: 20}
 	v, err := h.app.UpdateSettings(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.ServerURL != "http://127.0.0.1:8123" || v.Model != "mlx-community/cohere-transcribe-2.0-8bit" || v.Language != "en" || v.SaveDir == "" {
+	if v.Model != models.Transcribe2Nano || v.Diarize || v.Diarizer != models.Sortformer4 || v.Language != "en" || v.SaveDir == "" {
 		t.Errorf("view = %+v (前後の空白を落とし、空の保存先は今の値を残すこと)", v)
 	}
 	saved, _ := h.app.store.Load()
-	if saved.ServerURL != v.ServerURL || saved.Model != v.Model || saved.DeviceID != "dev" || saved.MinSeconds != 5 {
+	if saved.Diarizer != v.Diarizer || saved.Model != v.Model || saved.DeviceID != "dev" || saved.MinSeconds != 5 || saved.Diarize {
 		t.Errorf("not persisted: %+v", saved)
 	}
-	good := SettingsInput{ServerURL: "http://127.0.0.1:8000", Model: "m/x", Language: "ja", MinSeconds: 8, MaxSeconds: 25}
+	good := SettingsInput{Model: models.Transcribe2, Diarizer: models.Nemotron3Diar, Language: "ja", MinSeconds: 8, MaxSeconds: 25}
 	for _, mut := range []func(*SettingsInput){
 		func(in *SettingsInput) { in.MinSeconds = 2 },
 		func(in *SettingsInput) { in.MinSeconds, in.MaxSeconds = 10, 11 },
 		func(in *SettingsInput) { in.MaxSeconds = 121 },
-		func(in *SettingsInput) { in.ServerURL = "127.0.0.1:8000" },
-		func(in *SettingsInput) { in.ServerURL = "ftp://x" },
+		func(in *SettingsInput) { in.Model = "CohereLabs/cohere-transcribe-2.0" },
+		func(in *SettingsInput) { in.Model = models.Nemotron3Diar },
+		func(in *SettingsInput) { in.Diarizer = models.Transcribe2 },
 		func(in *SettingsInput) { in.Model = "  " },
 		func(in *SettingsInput) { in.Language = "" },
 	} {
@@ -355,7 +388,7 @@ func TestUpdateSettingsValidatesAndPersists(t *testing.T) {
 			t.Errorf("%+v should be rejected", bad)
 		}
 	}
-	if got := h.app.GetSettings(); got.Language != "en" || got.ServerURL != "http://127.0.0.1:8123" {
+	if got := h.app.GetSettings(); got.Language != "en" || got.Model != models.Transcribe2Nano {
 		t.Errorf("rejected input must not change settings: %+v", got)
 	}
 }
@@ -368,11 +401,11 @@ func TestUpdateSettingsKeepsOldValuesWhenSaveFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.app.store = &config.Store{Path: filepath.Join(blocker, "settings.json")} // ファイルの下には書けない
-	in := SettingsInput{ServerURL: "http://127.0.0.1:9", Model: "m/x", Language: "en", MinSeconds: 8, MaxSeconds: 25}
+	in := SettingsInput{Model: models.Transcribe2Nano, Diarizer: models.Nemotron3Diar, Language: "en", MinSeconds: 8, MaxSeconds: 25}
 	if _, err := h.app.UpdateSettings(in); err == nil || !strings.Contains(err.Error(), "保存できませんでした") {
 		t.Fatalf("err = %v", err)
 	}
-	if got := h.app.GetSettings(); got.ServerURL != config.DefaultServerURL || got.Language != "ja" {
+	if got := h.app.GetSettings(); got.Model != config.DefaultModel || got.Language != "ja" {
 		t.Errorf("settings changed in memory: %+v", got)
 	}
 }
@@ -540,7 +573,7 @@ func TestAutosaveFailureIsReported(t *testing.T) {
 
 func TestStartUsesSavedServerAndModel(t *testing.T) {
 	h := newHarness(t)
-	in := SettingsInput{ServerURL: "http://127.0.0.1:8123", Model: "CohereLabs/cohere-transcribe-2.0-nano",
+	in := SettingsInput{Model: models.Transcribe2Nano, Diarizer: models.Nemotron3Diar,
 		Language: "ja", SaveDir: h.app.settings.SaveDir, MinSeconds: 8, MaxSeconds: 25}
 	if _, err := h.app.UpdateSettings(in); err != nil {
 		t.Fatal(err)
@@ -553,14 +586,14 @@ func TestStartUsesSavedServerAndModel(t *testing.T) {
 	h.app.Stop()
 	h.waitState(t, live.StateIdle)
 	h.mu.Lock()
-	if h.serverURL != "http://127.0.0.1:8123" {
-		t.Errorf("server url = %q", h.serverURL)
+	if h.modelID != models.Transcribe2Nano {
+		t.Errorf("model = %q", h.modelID)
 	}
 	h.mu.Unlock()
 	h.client.mu.Lock()
 	defer h.client.mu.Unlock()
 	r := h.client.reqs[0]
-	if r.Model != "CohereLabs/cohere-transcribe-2.0-nano" || r.Language != "ja" {
+	if r.Model != models.Transcribe2Nano || r.Language != "ja" {
 		t.Errorf("request = %q %q", r.Model, r.Language)
 	}
 }
@@ -594,7 +627,7 @@ func TestCloseDeadlineSettlesSegmentsEvenIfServerIgnoresCancel(t *testing.T) {
 	h.app.p.quitAfter = 30 * time.Millisecond
 	h.app.p.cancelGrace = 30 * time.Millisecond
 	c := &stuckClient{}
-	h.app.p.newClient = func(string) live.Transcriber { return c }
+	h.app.p.newTranscriber = func(string) (live.Transcriber, error) { return c, nil }
 	h.src.samples = tone(9)
 	st, err := h.app.Start("固まったサーバー", 0)
 	if err != nil {

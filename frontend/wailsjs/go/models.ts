@@ -21,6 +21,24 @@ export namespace asr {
 
 export namespace live {
 	
+	export class Utterance {
+	    speaker: number;
+	    start: number;
+	    end: number;
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Utterance(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.speaker = source["speaker"];
+	        this.start = source["start"];
+	        this.end = source["end"];
+	        this.text = source["text"];
+	    }
+	}
 	export class Segment {
 	    seq: number;
 	    start: number;
@@ -30,6 +48,7 @@ export namespace live {
 	    status: string;
 	    text: string;
 	    words?: asr.Word[];
+	    utterances?: Utterance[];
 	    error?: string;
 	    attempts: number;
 	    rev: number;
@@ -47,6 +66,7 @@ export namespace live {
 	        this.status = source["status"];
 	        this.text = source["text"];
 	        this.words = this.convertValues(source["words"], asr.Word);
+	        this.utterances = this.convertValues(source["utterances"], Utterance);
 	        this.error = source["error"];
 	        this.attempts = source["attempts"];
 	        this.rev = source["rev"];
@@ -75,9 +95,48 @@ export namespace live {
 
 export namespace main {
 	
+	export class ModelStatus {
+	    id: string;
+	    kind: string;
+	    name: string;
+	    description: string;
+	    repo: string;
+	    file: string;
+	    size: number;
+	    license: string;
+	    licenseUrl: string;
+	    maxSpeakers?: number;
+	    installed: boolean;
+	    downloading: boolean;
+	    done: number;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ModelStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.repo = source["repo"];
+	        this.file = source["file"];
+	        this.size = source["size"];
+	        this.license = source["license"];
+	        this.licenseUrl = source["licenseUrl"];
+	        this.maxSpeakers = source["maxSpeakers"];
+	        this.installed = source["installed"];
+	        this.downloading = source["downloading"];
+	        this.done = source["done"];
+	        this.error = source["error"];
+	    }
+	}
 	export class SettingsView {
-	    serverUrl: string;
 	    model: string;
+	    diarize: boolean;
+	    diarizer: string;
 	    language: string;
 	    deviceId: string;
 	    saveDir: string;
@@ -90,8 +149,9 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.serverUrl = source["serverUrl"];
 	        this.model = source["model"];
+	        this.diarize = source["diarize"];
+	        this.diarizer = source["diarizer"];
 	        this.language = source["language"];
 	        this.deviceId = source["deviceId"];
 	        this.saveDir = source["saveDir"];
@@ -110,6 +170,8 @@ export namespace main {
 	    rec: number;
 	    rev: number;
 	    errorId: number;
+	    imported: number;
+	    speakers: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Status(source);
@@ -127,6 +189,8 @@ export namespace main {
 	        this.rec = source["rec"];
 	        this.rev = source["rev"];
 	        this.errorId = source["errorId"];
+	        this.imported = source["imported"];
+	        this.speakers = source["speakers"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

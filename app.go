@@ -15,11 +15,12 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"live-transcribe/internal/asr"
 	"live-transcribe/internal/audio"
 	"live-transcribe/internal/config"
+	"live-transcribe/internal/filesource"
 	"live-transcribe/internal/live"
 	"live-transcribe/internal/mic"
+	"live-transcribe/internal/models"
 	"live-transcribe/internal/transcript"
 )
 
@@ -28,6 +29,7 @@ const (
 	EventSegment = "live:segment"
 	EventLevel   = "live:level"
 	EventState   = "live:state"
+	EventModel   = "models:progress"
 )
 
 // platform は Wails のランタイムや外部とのやり取りをまとめたものです。
@@ -38,7 +40,19 @@ type platform struct {
 	logf      func(ctx context.Context, format string, args ...any)
 	newStore  func() (*config.Store, error)
 	newSource func(deviceID string) live.Source
-	newClient func(serverURL string) live.Transcriber
+	// newTranscriber は文字起こしのエンジンです。モデルがまだ使えなければエラーを返します
+	newTranscriber func(modelID string) (live.Transcriber, error)
+	// diarize は録音全体(16kHz の float32)を話者ごとの区間に分けます
+	diarize func(ctx context.Context, modelID string, pcm []float32) ([]live.SpeakerSpan, error)
+	// newModels はモデルの置き場所、installed はモデルを使える状態か(E2E で差し替える)
+	newModels func() (*models.Store, error)
+	installed func(s *models.Store, e models.Entry) bool
+	// convertAudio は音声ファイルを 16kHz モノラルの WAV に変換します
+	convertAudio func(ctx context.Context, in, out string) error
+	// newFileSource は変換した WAV を、文字起こしが追いつくのを待ちながら流す入力です
+	newFileSource func(path string, onEnd func()) live.Source
+	// openAudioFile は取り込む音声ファイルを選ぶダイアログです
+	openAudioFile func(ctx context.Context) (string, error)
 	// quitAfter は閉じたあと送信の完了を待つ上限、cancelGrace はそこで通信を打ち切ってから待つ時間、
 	// stopWait は終了時にマイクの停止を待つ上限
 	quitAfter   time.Duration
@@ -68,12 +82,18 @@ func defaultPlatform() platform {
 			}
 			log.Printf(format, args...)
 		},
-		newStore:    config.DefaultStore,
-		newSource:   func(id string) live.Source { return &mic.Source{DeviceID: id} },
-		newClient:   func(url string) live.Transcriber { return asr.New(url) },
-		quitAfter:   2 * time.Minute,
-		cancelGrace: 5 * time.Second,
-		stopWait:    3 * time.Second,
+		newStore:       config.DefaultStore,
+		newSource:      func(id string) live.Source { return &mic.Source{DeviceID: id} },
+		newTranscriber: native.transcriber,
+		diarize:        native.diarize,
+		newModels:      native.store,
+		installed:      func(s *models.Store, e models.Entry) bool { return s.Installed(e) },
+		convertAudio:   convertAudio,
+		newFileSource:  func(path string, onEnd func()) live.Source { return &filesource.Paced{Path: path, OnEnd: onEnd} },
+		openAudioFile:  openAudioFile,
+		quitAfter:      2 * time.Minute,
+		cancelGrace:    5 * time.Second,
+		stopWait:       3 * time.Second,
 		show: func(ctx context.Context) {
 			runtime.WindowUnminimise(ctx)
 			runtime.WindowShow(ctx)
@@ -86,8 +106,11 @@ func defaultPlatform() platform {
 // platformHooks は e2e ビルドで登録されます(hooks_e2e.go)。
 var platformHooks []func(*platform)
 
-// stateStarting はマイクの準備中(許可ダイアログ待ちを含む)。App だけの状態です。
+// stateStarting はマイクの準備中(許可ダイアログ待ちや、取り込む音声の変換を含む)。App だけの状態です。
 const stateStarting live.State = "starting"
+
+// stateSpeakers は文字起こしを終えて、録音全体の話者を分けているところ。App だけの状態です。
+const stateSpeakers live.State = "speakers"
 
 // recording は 1 回の録音です。停止後の再送もこの録音の保存先に書きます。
 type recording struct {
@@ -108,6 +131,14 @@ type recording struct {
 	leaveWarned    bool   // 手放す前(閉じる・次の録音)の注意を出した。同じ状態でもう一度操作したら通す
 	warnedAt       int    // 注意を出したときの changes。そのあと本文が変わったら、もう一度確かめる
 	dropWarned     bool   // 入力の取りこぼしを知らせた
+	// 話者分離。tap に録音全体を書いておき、文字起こしが終わったら diarizer のモデルで分ける
+	tap         *pcmTap
+	diarizer    string
+	diarizing   bool               // 話者を分けている(a.mu で守る)
+	diarizeDone bool               // 分け終えた(失敗を含む)。もう一度は分けない
+	cancelDiar  context.CancelFunc // 話者分離を打ち切る(閉じるときの期限)
+	// imported は音声ファイルの取り込みのとき、その長さ(秒)
+	imported float64
 }
 
 // abortReason は終了の期限を過ぎて打ち切った区間に付ける理由です。
@@ -138,6 +169,9 @@ type App struct {
 	forceQuitRec *recording
 	errSeq       int64 // 注意を出した回数。同じ文でも出し直すたびに画面へ知らせる
 	quitOnce     sync.Once
+
+	models    *models.Store
+	downloads map[string]*download // ダウンロード中のモデル(a.mu で守る)
 }
 
 func NewApp() *App {
@@ -152,11 +186,21 @@ func NewApp() *App {
 }
 
 func newApp(p platform) *App {
-	return &App{p: p, state: live.StateIdle}
+	a := &App{p: p, state: live.StateIdle, downloads: map[string]*download{}}
+	if p.newModels != nil {
+		st, err := p.newModels()
+		if err != nil {
+			p.logf(context.Background(), "モデルの置き場所を決められません: %v", err)
+			st = &models.Store{Dir: filepath.Join(os.TempDir(), "LiveTranscribe", "models")}
+		}
+		a.models = st
+	}
+	return a
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	go removeStaleTemp(os.TempDir(), time.Now())
 	a.mu.Lock()
 	loaded := a.store != nil
 	a.mu.Unlock()
@@ -257,6 +301,7 @@ func (a *App) quitDeadline(ctx context.Context, gen int) {
 	rec := a.cur
 	a.mu.Unlock()
 	if rec != nil {
+		a.cancelDiarize(rec) // 話者分離も打ち切る(文字起こしはそのまま残る)
 		rec.session.Cancel() // 送信中の区間は「失敗」で確定し、idle になれば onState が終了させる
 		time.Sleep(a.p.cancelGrace)
 		if !still() {
@@ -400,6 +445,9 @@ func (a *App) quit(ctx context.Context) {
 func (a *App) shutdown(context.Context) {
 	a.mu.Lock()
 	rec := a.cur
+	for _, d := range a.downloads {
+		d.cancel() // 途中の分は残るので、次に起動したときに続きから
+	}
 	a.mu.Unlock()
 	if rec == nil {
 		return
@@ -407,8 +455,12 @@ func (a *App) shutdown(context.Context) {
 	if err := a.within(func() error { rec.session.Stop(); return nil }); err != nil {
 		a.p.logf(a.ctx, "マイクの停止を待ちきれませんでした")
 	}
+	a.cancelDiarize(rec)
 	rec.session.Cancel()
 	rec.session.FailPending(abortReason)
+	if rec.tap != nil {
+		rec.tap.discard() // 録音全体の一時ファイルは残さない
+	}
 	if err := a.within(func() error { return a.saveIfDirty(rec) }); err != nil {
 		var alt string
 		if a.within(func() (e error) { alt, e = a.saveRecovered(rec); return }) == nil {
@@ -417,10 +469,11 @@ func (a *App) shutdown(context.Context) {
 	}
 }
 
-// SettingsView はフロントエンドに見せる設定です。
+// SettingsView はフロントエンドに見せる設定です(config.Settings と同じ並び)。
 type SettingsView struct {
-	ServerURL  string  `json:"serverUrl"`
 	Model      string  `json:"model"`
+	Diarize    bool    `json:"diarize"`
+	Diarizer   string  `json:"diarizer"`
 	Language   string  `json:"language"`
 	DeviceID   string  `json:"deviceId"`
 	SaveDir    string  `json:"saveDir"`
@@ -444,14 +497,14 @@ func (a *App) UpdateSettings(in SettingsInput) (SettingsView, error) {
 	if !config.ValidSegment(in.MinSeconds, in.MaxSeconds) {
 		return a.GetSettings(), errors.New("区切りの長さは 3〜120 秒で、最長は最短より 2 秒以上長くしてください")
 	}
-	in.ServerURL = strings.TrimRight(strings.TrimSpace(in.ServerURL), "/")
 	in.Model = strings.TrimSpace(in.Model)
+	in.Diarizer = strings.TrimSpace(in.Diarizer)
 	in.Language = strings.TrimSpace(in.Language)
-	if err := asr.CheckBaseURL(in.ServerURL); err != nil {
-		return a.GetSettings(), err
+	if !config.ValidModel(in.Model, models.KindTranscribe) {
+		return a.GetSettings(), errors.New("文字起こしのモデルを一覧から選んでください")
 	}
-	if in.Model == "" {
-		return a.GetSettings(), errors.New("使うモデルを指定してください")
+	if !config.ValidModel(in.Diarizer, models.KindDiarize) {
+		return a.GetSettings(), errors.New("話者分離のモデルを一覧から選んでください")
 	}
 	if in.Language == "" {
 		return a.GetSettings(), errors.New("言語を指定してください")
@@ -524,6 +577,10 @@ type Status struct {
 	Rev int64 `json:"rev"`
 	// ErrorID は注意を出した回数。同じ文でも増えたら画面はもう一度知らせる
 	ErrorID int64 `json:"errorId"`
+	// Imported は音声ファイルの取り込みのとき、その長さ(秒)。マイクの録音なら 0
+	Imported float64 `json:"imported"`
+	// Speakers は分けた話者の人数(まだ分けていなければ 0)
+	Speakers int `json:"speakers"`
 }
 
 // SegmentEvent は区間の知らせです。どの録音の区間かを付けて送ります。
@@ -541,6 +598,8 @@ func (a *App) statusLocked() Status {
 			st.StartedAt = t.Format(time.RFC3339)
 		}
 		st.Segments = a.cur.session.Segments()
+		st.Imported = a.cur.imported
+		st.Speakers = a.cur.session.Speakers()
 	}
 	return st
 }
@@ -556,6 +615,21 @@ var unsafeName = regexp.MustCompile(`[\\/:*?"<>|\s]+`)
 // Start は録音と文字起こしを始めます。discardFailed は、前の録音の失敗した区間のうち
 // 破棄してよいと画面で確かめた数です。それより多く残っていれば、いったん止めて知らせます。
 func (a *App) Start(title string, discardFailed int) (Status, error) {
+	return a.begin(title, discardFailed, func(_ context.Context, s config.Settings) (input, error) {
+		return input{src: a.p.newSource(s.DeviceID)}, nil
+	})
+}
+
+// input は 1 回の録音の入力です。cleanup はセッションが入力を読み込んだあとに呼びます。
+type input struct {
+	src      live.Source
+	onEnd    *func() // ファイルを流し終えたときに呼ぶ関数を入れる場所(録音を作ったあとに入れる)
+	imported float64
+	cleanup  func()
+}
+
+// begin は Start と ImportAudio の共通部分です。prepare は「準備中」にしたあとで入力を用意します。
+func (a *App) begin(title string, discardFailed int, prepare func(ctx context.Context, s config.Settings) (input, error)) (Status, error) {
 	ready := func() error {
 		if a.quitting {
 			return errors.New("アプリを閉じているところなので、録音は始められません")
@@ -597,7 +671,15 @@ func (a *App) Start(title string, discardFailed int) (Status, error) {
 	a.mu.Unlock()
 	a.emitState()
 
+	var cleanups []func()
+	cleanup := func() {
+		for _, f := range cleanups {
+			f()
+		}
+		cleanups = nil
+	}
 	fail := func(err error) (Status, error) {
+		cleanup()
 		a.mu.Lock()
 		a.state = live.StateIdle
 		a.switching = false
@@ -608,6 +690,19 @@ func (a *App) Start(title string, discardFailed int) (Status, error) {
 			a.quit(a.ctx)
 		}
 		return a.GetStatus(), err
+	}
+
+	// モデルがなければ、ファイルを作る前に止める(ダウンロードしてもらう)
+	client, err := a.p.newTranscriber(s.Model)
+	if err != nil {
+		return fail(err)
+	}
+	in, err := prepare(a.ctx, s)
+	if err != nil {
+		return fail(err)
+	}
+	if in.cleanup != nil {
+		cleanups = append(cleanups, in.cleanup)
 	}
 
 	title = strings.TrimSpace(title)
@@ -642,8 +737,25 @@ func (a *App) Start(title string, discardFailed int) (Status, error) {
 
 	// 手元の GPU を取り合わないように 1 区間ずつ送る
 	cfg := live.Config{Model: s.Model, Language: s.Language, Segmenter: segCfg, Workers: 1}
-	rec := &recording{id: id, title: title, file: file, written: initial} // 作ったときの本文も、書いた本文として覚える
-	rec.session = live.New(cfg, a.p.newSource(s.DeviceID), a.p.newClient(s.ServerURL), live.Events{
+	rec := &recording{id: id, title: title, file: file, written: initial, imported: in.imported} // 作ったときの本文も、書いた本文として覚える
+	var diarNote string
+	if s.Diarize {
+		e, _ := models.Find(s.Diarizer)
+		if a.models != nil && a.p.installed(a.models, e) {
+			// 録音全体を一時ファイルに書いておき、終わったら話者を分ける
+			if tap, err := newPCMTap(); err == nil {
+				rec.tap, rec.diarizer = tap, s.Diarizer
+				cfg.Tap = tap.write
+				cleanups = append(cleanups, func() { tap.discard() })
+			} else {
+				a.p.logf(a.ctx, "話者分離用の一時ファイルを作れません: %v", err)
+				diarNote = "一時ファイルを作れないため、この録音では話者を分けません"
+			}
+		} else {
+			diarNote = fmt.Sprintf("話者分離のモデル(%s)がまだないため、この録音では話者を分けません。設定からダウンロードできます", e.Name)
+		}
+	}
+	rec.session = live.New(cfg, in.src, client, live.Events{
 		OnSegment: func(seg live.Segment) { a.onSegment(rec, seg) },
 		OnLevel: func(l audio.Level) {
 			a.mu.Lock()
@@ -655,10 +767,16 @@ func (a *App) Start(title string, discardFailed int) (Status, error) {
 		},
 		OnState: func(st live.State, backlog int, err error) { a.onState(rec, st, backlog, err) },
 	})
+	if in.onEnd != nil {
+		*in.onEnd = func() { go rec.session.Stop() } // 流し終えたら止めて、残りを仕上げる
+	}
 
 	a.mu.Lock()
 	a.cur = rec
 	a.switching = false
+	if diarNote != "" {
+		a.setErrLocked(diarNote)
+	}
 	a.mu.Unlock()
 	if err := rec.session.Start(); err != nil {
 		a.mu.Lock()
@@ -675,6 +793,10 @@ func (a *App) Start(title string, discardFailed int) (Status, error) {
 			return os.Remove(file)
 		})
 		return fail(err)
+	}
+	// 入力は読み込み済み(取り込みは WAV を読み終えている)。話者分離の一時ファイルは録音が終わるまで残す
+	if in.cleanup != nil {
+		in.cleanup()
 	}
 	a.mu.Lock()
 	stop := a.stopRequested
@@ -763,6 +885,8 @@ func (a *App) onState(rec *recording, st live.State, backlog int, err error) {
 	}
 	idle := rec.session.Idle()
 	if idle {
+		// 文字起こしを終えたら、録音全体の話者を分ける(終わるともう一度ここに来る)
+		a.startDiarize(rec)
 		// 「停止中」を見せる前に最後の保存を終えておく(保存先が応答しなくても、上限で先へ進む)
 		_ = a.within(func() error { return a.saveIfDirty(rec) })
 	}
@@ -776,7 +900,9 @@ func (a *App) onState(rec *recording, st live.State, backlog int, err error) {
 		return
 	}
 	eff := st
-	if a.retrying == 0 && rec.session.Idle() {
+	if a.retrying == 0 && rec.session.Idle() && rec.diarizing {
+		eff = stateSpeakers
+	} else if a.retrying == 0 && rec.session.Idle() {
 		// セッションが終わっていれば、遅れて届いた「録音中」などの知らせでも「停止中」にする
 		eff = live.StateIdle
 	} else if st == live.StateIdle {
@@ -1049,7 +1175,7 @@ func (a *App) Retry(seq int) error {
 	a.retrying--
 	settle := a.retrying == 0
 	a.mu.Unlock()
-	if settle && rec.session.Idle() {
+	if settle && rec.session.Idle() && !a.diarizing(rec) {
 		// 再送が失敗したか、受け付けている間に終わった。状態を確かめ直して「停止中」に戻す
 		a.onState(rec, live.StateIdle, 0, nil)
 	}

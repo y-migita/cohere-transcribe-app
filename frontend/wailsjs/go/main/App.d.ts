@@ -3,9 +3,15 @@
 import {main} from '../models';
 import {mic} from '../models';
 
+export function CancelDownload(arg1:string):Promise<void>;
+
 export function ChooseSaveDir():Promise<string>;
 
 export function CopyTranscript():Promise<void>;
+
+export function DeleteModel(arg1:string):Promise<void>;
+
+export function DownloadModel(arg1:string):Promise<void>;
 
 export function Export(arg1:string):Promise<string>;
 
@@ -13,7 +19,11 @@ export function GetSettings():Promise<main.SettingsView>;
 
 export function GetStatus():Promise<main.Status>;
 
+export function ImportAudio(arg1:number):Promise<main.Status>;
+
 export function ListDevices():Promise<Array<mic.Device>>;
+
+export function ListModels():Promise<Array<main.ModelStatus>>;
 
 export function Retry(arg1:number):Promise<void>;
 
