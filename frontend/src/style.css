@@ -1,0 +1,70 @@
+@import "@ui-sdk/core/layer.css";
+@import "tailwindcss";
+@import "@ui-sdk/core/web.css" layer(components);
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  --ui-font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+  --ui-radius: 0.5rem;
+  --ui-primary: light-dark(#18181b, #fafafa);
+  --ui-primary-foreground: light-dark(#fafafa, #18181b);
+  --rec: light-dark(#dc2626, #f87171);
+}
+
+@theme inline {
+  --font-sans: var(--ui-font-sans);
+  --color-bg: var(--ui-background);
+  --color-fg: var(--ui-foreground);
+  --color-muted: var(--ui-muted);
+  --color-muted-fg: var(--ui-muted-foreground);
+  --color-line: var(--ui-border);
+  --color-rec: var(--rec);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-family: var(--ui-font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.selectable {
+  user-select: text;
+}
+
+/* 録音ボタン */
+[data-slot="button"][data-variant="record"] {
+  background: var(--rec);
+  border-color: var(--rec);
+  color: white;
+  &:hover {
+    filter: brightness(1.08);
+  }
+}
+
+[data-slot="toast"][data-type="error"] {
+  border-color: var(--ui-destructive);
+}
+
+[data-slot="dialog-content"] {
+  width: min(36rem, calc(100vw - 2rem));
+}
+
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.rec-dot {
+  animation: pulse-dot 1.2s ease-in-out infinite;
+}
