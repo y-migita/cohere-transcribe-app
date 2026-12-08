@@ -88,3 +88,73 @@ func (s *Source) Stop() error {
 	<-done
 	return nil
 }
+
+// Paced は WAV を、受け手(文字起こし)が追いつくのを待ちながら流す入力です(音声ファイルの取り込み)。
+// 流し終えたら OnEnd を 1 度呼び、そのあとは何も流しません。
+type Paced struct {
+	Path  string
+	OnEnd func()
+
+	mu   sync.Mutex
+	stop chan struct{}
+	done chan struct{}
+}
+
+// pacedChunk は 1 回に渡す長さ(100ms)です。
+const pacedChunk = 1600
+
+func (p *Paced) Start(func([]int16), func(error)) error {
+	return fmt.Errorf("%s は StartPaced で流してください", p.Path)
+}
+
+// StartPaced はファイルを読み込んでから戻ります(戻ったあとはファイルを消してもかまいません)。
+func (p *Paced) StartPaced(push func([]int16) bool, _ func(error)) error {
+	b, err := os.ReadFile(p.Path)
+	if err != nil {
+		return err
+	}
+	pcm, rate, err := audio.DecodeWAV(b)
+	if err != nil {
+		return err
+	}
+	if rate != 16000 {
+		return fmt.Errorf("%s は %dHz です。16000Hz の WAV を使ってください", p.Path, rate)
+	}
+	if len(pcm) == 0 {
+		return fmt.Errorf("音声が入っていません")
+	}
+	p.mu.Lock()
+	p.stop, p.done = make(chan struct{}), make(chan struct{})
+	stop, done := p.stop, p.done
+	p.mu.Unlock()
+	go func() {
+		defer close(done)
+		for pos := 0; pos < len(pcm); pos += pacedChunk {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if !push(pcm[pos:min(pos+pacedChunk, len(pcm))]) {
+				return
+			}
+		}
+		if p.OnEnd != nil {
+			p.OnEnd()
+		}
+	}()
+	return nil
+}
+
+func (p *Paced) Stop() error {
+	p.mu.Lock()
+	stop, done := p.stop, p.done
+	p.stop = nil
+	p.mu.Unlock()
+	if stop == nil {
+		return nil
+	}
+	close(stop)
+	<-done
+	return nil
+}
