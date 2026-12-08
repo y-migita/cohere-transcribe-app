@@ -9,19 +9,20 @@ import (
 	"path/filepath"
 	"strings"
 
-	"live-transcribe/internal/asr"
+	"live-transcribe/internal/models"
 )
 
 const (
-	DefaultServerURL = "http://127.0.0.1:8000"
-	DefaultModel     = "CohereLabs/cohere-transcribe-2.0"
+	DefaultModel    = models.DefaultTranscribe
+	DefaultDiarizer = models.DefaultDiarize
 )
 
 type Settings struct {
-	// ServerURL は文字起こしサーバー(mlx-audio の mlx_audio.server)の URL
-	ServerURL string `json:"serverUrl"`
-	// Model は Hugging Face の ID か、変換したモデルのフォルダのパス
-	Model    string `json:"model"`
+	// Model は文字起こしのモデル(models.Catalog の ID)
+	Model string `json:"model"`
+	// Diarize は録音のあとに話者を分けるか、Diarizer はそのモデル(models.Catalog の ID)
+	Diarize  bool   `json:"diarize"`
+	Diarizer string `json:"diarizer"`
 	Language string `json:"language"`
 	DeviceID string `json:"deviceId"`
 	SaveDir  string `json:"saveDir"`
@@ -33,8 +34,9 @@ type Settings struct {
 func Defaults() Settings {
 	home, _ := os.UserHomeDir()
 	return Settings{
-		ServerURL:  DefaultServerURL,
 		Model:      DefaultModel,
+		Diarize:    true,
+		Diarizer:   DefaultDiarizer,
 		Language:   "ja",
 		SaveDir:    filepath.Join(home, "Documents", "LiveTranscribe"),
 		MinSeconds: 8,
@@ -42,8 +44,19 @@ func Defaults() Settings {
 	}
 }
 
-// ValidServerURL は送り先がこの Mac の中の http(s)://host:port になっているかを返します。
-func ValidServerURL(s string) bool { return asr.CheckBaseURL(s) == nil }
+// ValidModel は id が kind の役割のモデルとして一覧にあるかを返します。
+func ValidModel(id string, kind models.Kind) bool {
+	e, ok := models.Find(id)
+	return ok && e.Kind == kind
+}
+
+// migrateModel は mlx-audio のサーバーを使っていた頃のモデル名(Hugging Face の ID)を、今の一覧の ID に直します。
+func migrateModel(old string) string {
+	if strings.Contains(strings.ToLower(old), "nano") {
+		return models.Transcribe2Nano
+	}
+	return DefaultModel
+}
 
 // ValidSegment は区切りの長さが使える範囲(最短 3 秒以上、最長 120 秒以下、差は 2 秒以上)かを返します。
 func ValidSegment(minSec, maxSec float64) bool {
@@ -62,12 +75,9 @@ func DefaultStore() (*Store, error) {
 	return &Store{Path: filepath.Join(dir, "LiveTranscribe", "settings.json")}, nil
 }
 
-// legacy は Cohere API にも送れた頃の設定ファイルの項目です。
+// legacy は以前の設定ファイルの項目です(diarize がない頃は、話者分離をデフォルトの「使う」にする)。
 type legacy struct {
-	ServerURL  *string `json:"serverUrl"`
-	Backend    *string `json:"backend"`
-	LocalURL   string  `json:"localUrl"`
-	LocalModel string  `json:"localModel"`
+	Diarize *bool `json:"diarize"`
 }
 
 func (s *Store) Load() (Settings, error) {
@@ -85,20 +95,16 @@ func (s *Store) Load() (Settings, error) {
 	var old legacy
 	_ = json.Unmarshal(b, &old)
 	d := Defaults()
-	if old.ServerURL == nil && old.LocalURL != "" {
-		out.ServerURL = old.LocalURL
-	}
-	out.ServerURL = strings.TrimSpace(out.ServerURL)
-	if !ValidServerURL(out.ServerURL) {
-		out.ServerURL = d.ServerURL
-	}
-	// 古いファイル(backend がある)では、model に Cohere API のモデル名("cohere-transcribe-2.0" など)が入っている
-	if old.Backend != nil && !strings.Contains(out.Model, "/") {
-		out.Model = old.LocalModel
+	if old.Diarize == nil {
+		out.Diarize = d.Diarize
 	}
 	out.Model = strings.TrimSpace(out.Model)
-	if out.Model == "" {
-		out.Model = d.Model
+	if !ValidModel(out.Model, models.KindTranscribe) {
+		// mlx-audio の頃の Hugging Face の ID や、知らない値は一覧のモデルに直す
+		out.Model = migrateModel(out.Model)
+	}
+	if !ValidModel(out.Diarizer, models.KindDiarize) {
+		out.Diarizer = d.Diarizer
 	}
 	if !ValidSegment(out.MinSeconds, out.MaxSeconds) {
 		// 極端に短いと発話が一度も区間にならず、すべて捨てられるので両方デフォルトに戻す
