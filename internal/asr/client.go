@@ -1,6 +1,6 @@
-// Package asr は手元で動かす文字起こしサーバー(mlx-audio の mlx_audio.server など、
-// OpenAI 互換の /v1/audio/transcriptions)を呼ぶクライアントです。
-// Cohere Transcribe 2 はオープンウェイトなので、API キーなしで Mac の中だけで動かせます。
+// Package asr は文字起こしの要求と結果の型と、OpenAI 互換の /v1/audio/transcriptions を呼ぶ
+// HTTP クライアントです。アプリはエンジン(internal/engine)で文字起こしするので、
+// クライアントは E2E で偽サーバーに送るときだけ使います(mlx-audio の mlx_audio.server とも話せます)。
 package asr
 
 import (
