@@ -129,3 +129,7 @@ mise run test-mic
 | `hooks_e2e.go` | `-tags e2e` のときだけ入る差し替え(設定の場所・音声ソース) |
 | `frontend/e2e` | Playwright の E2E と偽の文字起こしサーバー |
 | `frontend/src` | React の画面。`src/dev/mockWails.ts` は `npm run dev` を `http://localhost:5173/?mock` で開いたときだけ使うモック |
+
+## ライセンス
+
+MIT。詳しくは [LICENSE](LICENSE) を見てください。
