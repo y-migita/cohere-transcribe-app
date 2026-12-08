@@ -89,6 +89,19 @@
   .logo i { width: 11px; border-radius: 6px; background: #fff; display: block; }
   .url { margin-top: 48px; font-family: "SF Mono", Menlo, monospace; font-size: 34px; padding: 16px 34px; border-radius: 16px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
   .meta { margin-top: 26px; font-size: 26px; color: rgba(245,245,247,.5); letter-spacing: .04em; }
+
+  /* サムネイル */
+  #thumb { display: none; position: absolute; inset: 0; }
+  body.thumb #thumb { display: block; }
+  body.thumb .scene, body.thumb #fade { display: none; }
+  #thumb .txt { position: absolute; left: 120px; top: 0; bottom: 0; width: 820px; display: flex; flex-direction: column; justify-content: center; }
+  #thumb .badge { display: inline-flex; align-self: flex-start; align-items: center; gap: 12px; padding: 12px 24px; border-radius: 999px; background: rgba(255,90,95,.14); border: 1px solid rgba(255,90,95,.45); color: #ff9a9d; font-size: 28px; font-weight: 700; margin-bottom: 36px; }
+  #thumb .badge i { width: 14px; height: 14px; border-radius: 50%; background: #ff4d57; display: block; box-shadow: 0 0 16px #ff4d57; }
+  #thumb h1 { font-size: 124px; font-weight: 800; line-height: 1.04; letter-spacing: -0.02em; }
+  #thumb .tag { font-size: 52px; font-weight: 800; line-height: 1.3; margin-top: 30px; }
+  #thumb .small { font-size: 28px; color: rgba(245,245,247,.6); margin-top: 30px; }
+  #thumb .shot { position: absolute; left: 1010px; top: 190px; width: 1120px; border-radius: 22px; overflow: hidden; box-shadow: 0 60px 140px rgba(0,0,0,.65), 0 0 0 1px rgba(255,255,255,.14), 0 0 140px rgba(239,68,68,.25); transform: perspective(2000px) rotateY(-14deg) rotateX(4deg); transform-origin: 0 50%; }
+  #thumb .shot img { display: block; width: 100%; }
   #fade { position: absolute; inset: 0; background: #000; pointer-events: none; }
 </style>
 </head>
@@ -177,6 +190,16 @@
     <div class="meta" id="s6d">MIT License ・ macOS(Apple Silicon)</div>
   </section>
 
+
+  <div id="thumb">
+    <div class="txt">
+      <div class="badge"><i></i>macOS ・ ローカル完結</div>
+      <h1 class="latin">Live<br>Transcribe</h1>
+      <div class="tag">会議の声を、<br>その場で<span class="red">文字</span>に。</div>
+      <div class="small">Cohere Transcribe 2 × mlx-audio ・ MIT License</div>
+    </div>
+    <div class="shot"><img src="shots/03-transcribed.png"></div>
+  </div>
   <div id="fade"></div>
 </div>
 
@@ -373,7 +396,10 @@ for (let i = 0; i < 5; i++) {
 window.render = render
 // ふつうに開いたときは再生する(?t=秒 でその時刻に止める)
 const fixed = new URLSearchParams(location.search).get("t")
-if (fixed !== null) {
+if (new URLSearchParams(location.search).has("thumb")) {
+  document.body.classList.add("thumb")
+  render(11)
+} else if (fixed !== null) {
   render(Number(fixed))
 } else if (!navigator.webdriver) {
   const t0 = performance.now()
