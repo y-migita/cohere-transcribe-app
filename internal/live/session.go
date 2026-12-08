@@ -22,7 +22,14 @@ type Source interface {
 	Stop() error
 }
 
-// Transcriber は文字起こしサーバーのクライアントです(テストで差し替える)。
+// PacedSource は、受け手が追いつくまで待てる入力です(音声ファイルの取り込み)。
+// push は受け取ったら true、セッションが閉じていたら false を返します。待つあいだはブロックします。
+type PacedSource interface {
+	Source
+	StartPaced(push func([]int16) bool, onFail func(error)) error
+}
+
+// Transcriber は文字起こしのエンジンです(テストで差し替える)。
 type Transcriber interface {
 	Transcribe(ctx context.Context, req asr.Request) (*asr.Result, error)
 }
@@ -44,8 +51,10 @@ type Segment struct {
 	Status   Status     `json:"status"`
 	Text     string     `json:"text"`
 	Words    []asr.Word `json:"words,omitempty"` // 時刻はセッション開始からの秒に直してある
-	Error    string     `json:"error,omitempty"`
-	Attempts int        `json:"attempts"`
+	// Utterances は話者を分けたあとの、話者ごとの発言です(分ける前や、分けられなかったときは空)
+	Utterances []Utterance `json:"utterances,omitempty"`
+	Error      string      `json:"error,omitempty"`
+	Attempts   int         `json:"attempts"`
 	// Rev は区間が変わるたびに増える番号。画面は古い知らせで新しい状態を上書きしない
 	Rev int `json:"rev"`
 }
@@ -81,6 +90,11 @@ type Config struct {
 	MaxAttempts int
 	// Backoff は n 回目の失敗後の待ち時間
 	Backoff func(attempt int) time.Duration
+	// Tap は区切りに渡すのと同じ音声を、同じ順で受け取ります(録音全体の話者分離に使う)。
+	// 区切りと同じ時間軸なので、区間の時刻と話者の時刻がずれません
+	Tap func([]int16)
+	// PacedBacklog は PacedSource から読むとき、送信待ちがこの数を超えたら読むのを待ちます(0 なら 2)
+	PacedBacklog int
 }
 
 type Session struct {
@@ -113,6 +127,7 @@ type Session struct {
 	stopped  bool
 	drained  bool // 停止後、残りの音声をすべて区切って送り出した
 	dropped  int
+	speakers []SpeakerSpan // 話者分離の結果。あとから文字起こしが終わった区間にも使う
 }
 
 func New(cfg Config, src Source, client Transcriber, ev Events) *Session {
@@ -130,6 +145,9 @@ func New(cfg Config, src Source, client Transcriber, ev Events) *Session {
 	}
 	if cfg.Segmenter.SampleRate == 0 {
 		cfg.Segmenter = audio.DefaultSegmenterConfig()
+	}
+	if cfg.PacedBacklog <= 0 {
+		cfg.PacedBacklog = 2
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Session{
@@ -171,7 +189,14 @@ func (s *Session) Start() error {
 	}
 	go s.reader(audio.NewSegmenter(s.cfg.Segmenter))
 
-	if err := s.src.Start(s.push, func(err error) { go s.stop(err) }); err != nil {
+	onFail := func(err error) { go s.stop(err) }
+	var err error
+	if ps, ok := s.src.(PacedSource); ok {
+		err = ps.StartPaced(s.pushWait, onFail)
+	} else {
+		err = s.src.Start(s.push, onFail)
+	}
+	if err != nil {
 		s.mu.Lock()
 		s.stopped = true // このあと Stop されても何もしない
 		s.mu.Unlock()
@@ -227,10 +252,43 @@ func (s *Session) push(p []int16) {
 	}
 }
 
+// pushWait は PacedSource から呼ばれます。送信待ちが多いあいだと、受け口が埋まっているあいだは待ちます。
+// 止めたあとは false を返します(待っていても戻ります)。
+func (s *Session) pushWait(p []int16) bool {
+	for {
+		s.mu.Lock()
+		stopped, backlog := s.stopped, s.inFlight
+		s.mu.Unlock()
+		if stopped {
+			return false
+		}
+		if backlog <= s.cfg.PacedBacklog {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	s.pushMu.RLock()
+	defer s.pushMu.RUnlock()
+	if s.closed {
+		return false
+	}
+	s.mu.Lock()
+	if !s.gotAudio {
+		s.gotAudio = true
+		s.startedAt = time.Now()
+	}
+	s.mu.Unlock()
+	s.samples <- p // 区切りが読み進めるので、閉じる前に必ず空く
+	return true
+}
+
 func (s *Session) reader(seg *audio.Segmenter) {
 	defer s.readerWG.Done()
 	lastLevel := time.Time{}
 	for p := range s.samples {
+		if s.cfg.Tap != nil {
+			s.cfg.Tap(p)
+		}
 		for _, c := range seg.Write(p) {
 			s.enqueue(c)
 		}
@@ -345,6 +403,10 @@ func (s *Session) process(seq int, fromQueue bool) {
 		for i, w := range res.Words {
 			seg.Words[i] = asr.Word{Word: w.Word, Start: w.Start + start, End: w.End + start}
 		}
+		seg.Utterances = nil
+		if s.speakers != nil {
+			seg.Utterances = utterances(*seg, s.speakers)
+		}
 		delete(s.audioBuf, seq) // 成功したら音声は手放す
 	}
 	snap := *seg
@@ -359,9 +421,10 @@ func (s *Session) process(seq int, fromQueue bool) {
 }
 
 func retryable(err error) bool {
-	var apiErr *asr.APIError
-	if errors.As(err, &apiErr) {
-		return apiErr.Retryable()
+	// 文字起こしサーバー(asr.APIError)とエンジン(engine.Error)のどちらも、試し直す見込みを自分で知っている
+	var r interface{ Retryable() bool }
+	if errors.As(err, &r) {
+		return r.Retryable()
 	}
 	return !errors.Is(err, context.Canceled) && !errors.Is(err, asr.ErrRefused)
 }

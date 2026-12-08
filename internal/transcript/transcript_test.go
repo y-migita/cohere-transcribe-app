@@ -59,3 +59,26 @@ func TestMarkdownAndTextKeepOneParagraphPerSegment(t *testing.T) {
 		t.Errorf("text = %q", txt)
 	}
 }
+
+func TestFormatsWithSpeakers(t *testing.T) {
+	start := time.Date(2026, 12, 8, 10, 0, 0, 0, time.Local)
+	segs := []live.Segment{{
+		Seq: 0, Start: 60, End: 70, WallTime: start.Add(time.Minute), Status: live.StatusDone,
+		Text: "はい、山田です。ありがとう\nございます。",
+		Utterances: []live.Utterance{
+			{Speaker: 2, Start: 60.5, End: 62, Text: "はい、山田です。"},
+			{Speaker: 1, Start: 63.25, End: 65, Text: "ありがとう\nございます。"},
+		},
+	}}
+	md := Markdown("定例", start, segs)
+	if !strings.Contains(md, "**[10:01:00] 話者2:** はい、山田です。\n\n**[10:01:03] 話者1:** ありがとう ございます。\n\n") {
+		t.Errorf("markdown:\n%s", md)
+	}
+	if txt := Text(segs); txt != "[00:01:00] 話者2: はい、山田です。\n[00:01:03] 話者1: ありがとう ございます。\n" {
+		t.Errorf("text:\n%q", txt)
+	}
+	want := "1\n00:01:00,500 --> 00:01:02,000\n話者2: はい、山田です。\n\n2\n00:01:03,250 --> 00:01:05,000\n話者1: ありがとう\nございます。\n\n"
+	if srt := SRT(segs); srt != want {
+		t.Errorf("srt:\n%q", srt)
+	}
+}

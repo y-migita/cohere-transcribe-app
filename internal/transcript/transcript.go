@@ -49,7 +49,10 @@ func lineText(s live.Segment) string {
 	}
 }
 
-// Markdown は自動保存と書き出しに使う形式です。
+// SpeakerLabel は話者の番号の表示です。
+func SpeakerLabel(n int) string { return fmt.Sprintf("話者%d", n) }
+
+// Markdown は自動保存と書き出しに使う形式です。話者が分かっていれば、発言ごとに話者を付けます。
 func Markdown(title string, started time.Time, segs []live.Segment) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", title)
@@ -57,6 +60,13 @@ func Markdown(title string, started time.Time, segs []live.Segment) string {
 	for _, s := range segs {
 		t := lineText(s)
 		if s.Status == live.StatusDone && t == "" {
+			continue
+		}
+		if s.Status == live.StatusDone && len(s.Utterances) > 0 {
+			for _, u := range s.Utterances {
+				at := s.WallTime.Add(time.Duration((u.Start - s.Start) * float64(time.Second)))
+				fmt.Fprintf(&b, "**[%s] %s:** %s\n\n", at.Format("15:04:05"), SpeakerLabel(u.Speaker), oneLine(u.Text))
+			}
 			continue
 		}
 		fmt.Fprintf(&b, "**[%s]** %s\n\n", s.WallTime.Format("15:04:05"), t)
@@ -71,6 +81,12 @@ func Text(segs []live.Segment) string {
 		if s.Status == live.StatusDone && t == "" {
 			continue
 		}
+		if s.Status == live.StatusDone && len(s.Utterances) > 0 {
+			for _, u := range s.Utterances {
+				fmt.Fprintf(&b, "[%s] %s: %s\n", clock(u.Start), SpeakerLabel(u.Speaker), oneLine(u.Text))
+			}
+			continue
+		}
 		fmt.Fprintf(&b, "[%s] %s\n", clock(s.Start), t)
 	}
 	return b.String()
@@ -82,6 +98,14 @@ func SRT(segs []live.Segment) string {
 	for _, s := range segs {
 		t := strings.TrimSpace(s.Text)
 		if s.Status != live.StatusDone || t == "" {
+			continue
+		}
+		if len(s.Utterances) > 0 {
+			for _, u := range s.Utterances {
+				ut := blankLines.ReplaceAllString(strings.TrimSpace(u.Text), "\n")
+				fmt.Fprintf(&b, "%d\n%s --> %s\n%s: %s\n\n", n, srtTime(u.Start), srtTime(max(u.End, u.Start+0.5)), SpeakerLabel(u.Speaker), ut)
+				n++
+			}
 			continue
 		}
 		start, end := s.Start, s.End
