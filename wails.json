@@ -9,5 +9,12 @@
   "author": {
     "name": "右田 優希",
     "email": "95598040+y-migita@users.noreply.github.com"
+  },
+  "info": {
+    "companyName": "y-migita",
+    "productName": "Live Transcribe",
+    "productVersion": "0.1.0",
+    "copyright": "Copyright (c) 2026 y-migita. MIT License.",
+    "comments": "会議の会話を、この Mac で文字に。"
   }
 }

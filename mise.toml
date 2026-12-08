@@ -1,19 +1,36 @@
 [tools]
 go = "1.27"
 node = "26"
-uv = "0.13"
 "go:github.com/wailsapp/wails/v2/cmd/wails" = "2.17.1"
+
+[env]
+# 文字起こしのエンジン(transcribe.cpp)を静的リンクする。対応する macOS はエンジンに合わせて 14 から
+# (指定しないと、ビルドした Mac の macOS 向けになり、リンクのたびに警告が出る)。
+# UniformTypeIdentifiers は Wails のファイルダイアログが使う(wails build は自分で足すが、go build / go test では要る)
+CGO_CFLAGS = "-O2 -g -mmacosx-version-min=14.0"
+CGO_LDFLAGS = "-framework UniformTypeIdentifiers -O2 -g -mmacosx-version-min=14.0"
+
+[tasks.native]
+description = "文字起こしのエンジン(transcribe.cpp)をビルドして .native に入れる(cmake と Xcode の Command Line Tools が要る)"
+run = "sh scripts/build-native.sh"
 
 [tasks.dev]
 description = "開発モードで起動(ホットリロード)"
+depends = ["native"]
 run = "wails dev"
 
 [tasks.build]
 description = "macOS アプリをビルド(build/bin に出力)"
+depends = ["native"]
 run = "wails build -clean"
+
+[tasks.release]
+description = "配布用のアプリを Developer ID で署名・公証し、GitHub Releases に下書きで上げる(-- --adhoc で手元の確認用だけを作る)"
+run = "sh scripts/release.sh"
 
 [tasks.test]
 description = "単体テスト(Go とフロントエンド)と型チェック"
+depends = ["native"]
 run = [
   # main.go が frontend/dist を embed するので、ビルド前のクローンでも go test が通るように置いておく
   # (空のフォルダだけがあっても embed できないので、中身があるかで確かめる)
@@ -23,32 +40,28 @@ run = [
 ]
 
 [tasks.e2e]
-description = "E2E テスト(e2e タグでビルドしたアプリをブラウザから操作。マイクの代わりに WAV、文字起こしサーバーの代わりに偽サーバーを使う)"
-# 本物のサーバー向けの変数が残っていても、偽サーバーで流す
-run = "cd frontend && env -u LOCAL_ASR_URL -u E2E_AUDIO_FILE npx playwright test"
+description = "E2E テスト(e2e タグでビルドしたアプリをブラウザから操作。マイクの代わりに WAV、文字起こしのエンジンの代わりに偽サーバーを使う)"
+depends = ["native"]
+# 本物のモデル向けの変数が残っていても、偽サーバーで流す
+run = "cd frontend && env -u E2E_REAL -u E2E_AUDIO_FILE npx playwright test"
 
 [tasks.test-mic]
 description = "マイクから 2 秒録れるか確認(マイク許可のダイアログが出ます)"
 run = "MIC_TEST=1 go test -count=1 -run TestCaptureTwoSeconds -v ./internal/mic"
 
-[tasks.local-server]
-description = "文字起こしサーバー(mlx-audio)を 127.0.0.1:8000 で起動"
-run = 'uvx --python 3.12 --from "mlx-audio[server]>=0.6.10" mlx_audio.server --host 127.0.0.1 --port 8000'
-
-[tasks.e2e-local]
-description = "本物のローカルサーバーにアプリ全体をつなぐ E2E(LOCAL_ASR_URL と E2E_AUDIO_FILE が必要)"
+[tasks.e2e-real]
+description = "本物のモデルでアプリ全体を通す E2E(音声ファイルの取り込み→文字起こし→話者分離→保存。E2E_AUDIO_FILE が必要で、モデルは先にダウンロードしておく)"
+depends = ["native"]
 run = """
-test -n "$LOCAL_ASR_URL" && test -n "$E2E_AUDIO_FILE" || { echo "LOCAL_ASR_URL と E2E_AUDIO_FILE を設定してください" >&2; exit 1; }
+test -n "$E2E_AUDIO_FILE" || { echo "E2E_AUDIO_FILE を設定してください" >&2; exit 1; }
 test -f "$E2E_AUDIO_FILE" || { echo "E2E_AUDIO_FILE が見つかりません: $E2E_AUDIO_FILE" >&2; exit 1; }
 # アプリは別のフォルダから起動するので、相対パスは今いる場所から絶対パスに直して渡す
 E2E_AUDIO_FILE="$(cd "$(dirname "$E2E_AUDIO_FILE")" && pwd)/$(basename "$E2E_AUDIO_FILE")"
-export E2E_AUDIO_FILE
+export E2E_AUDIO_FILE E2E_REAL=1
 cd frontend && npx playwright test e2e/real-local.spec.ts
 """
 
-[tasks.test-local]
-description = "起動中の文字起こしサーバーに音声ファイルを送る(LOCAL_ASR_URL と TRANSCRIBE_TEST_AUDIO が必要)"
-run = """
-test -n "$LOCAL_ASR_URL" && test -n "$TRANSCRIBE_TEST_AUDIO" || { echo "LOCAL_ASR_URL と TRANSCRIBE_TEST_AUDIO を設定してください" >&2; exit 1; }
-go test -count=1 -run TestRealLocalServer -v ./internal/asr
-"""
+[tasks.test-engine]
+description = "本物のモデルでエンジンを確かめる(ENGINE_TEST_MODEL・ENGINE_TEST_AUDIO、話者分離は ENGINE_TEST_DIARIZER も)"
+depends = ["native"]
+run = "go test -count=1 -v ./internal/engine"
