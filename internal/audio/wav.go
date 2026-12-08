@@ -99,3 +99,12 @@ func DecodeWAV(b []byte) ([]int16, int, error) {
 	}
 	return out, int(rate), nil
 }
+
+// ToFloat32 は S16 の音声を -1〜1 の float32 に直します(文字起こしエンジンの入力の形)。
+func ToFloat32(samples []int16) []float32 {
+	out := make([]float32, len(samples))
+	for i, s := range samples {
+		out[i] = float32(s) / 32768
+	}
+	return out
+}
