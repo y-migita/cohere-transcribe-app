@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { GetStatus, Start, Stop } from "../../wailsjs/go/main/App"
+import { GetStatus, ImportAudio, Start, Stop } from "../../wailsjs/go/main/App"
 import type { live, main } from "../../wailsjs/go/models"
 import { EventsOn } from "../../wailsjs/runtime/runtime"
 import { toast } from "@ui-sdk/react/toast"
@@ -9,13 +9,19 @@ function reportFetchError(e: unknown) {
   toast.error("録音の状態を読めませんでした", { description: e instanceof Error ? e.message : String(e) })
 }
 
-export type LiveState = "idle" | "starting" | "recording" | "finishing"
+// speakers は文字起こしを終えて、録音全体の話者を分けているところ
+export type LiveState = "idle" | "starting" | "recording" | "finishing" | "speakers"
 
 export type Level = { RMS: number; DBFS: number; Speaking: boolean }
 
 export type Segment = live.Segment & { rec?: number }
 
-type StatusEvent = Omit<main.Status, "segments" | "convertValues" | "rec" | "rev" | "errorId"> & {
+type StatusEvent = Omit<
+  main.Status,
+  "segments" | "convertValues" | "rec" | "rev" | "errorId" | "imported" | "speakers"
+> & {
+  imported?: number
+  speakers?: number
   rec?: number
   rev?: number
   errorId?: number
@@ -33,6 +39,8 @@ export function useLive() {
   const [startedAt, setStartedAt] = useState<Date | null>(null)
   const [lastError, setLastError] = useState("")
   const [errorId, setErrorId] = useState(0)
+  const [imported, setImported] = useState(0) // 取り込んだ音声ファイルの長さ(秒)。マイクなら 0
+  const [speakers, setSpeakers] = useState(0) // 分けた話者の人数
   const [segments, setSegments] = useState<Map<number, Segment>>(new Map())
   const [level, setLevel] = useState<Level>({ RMS: 0, DBFS: -120, Speaking: false })
   const [now, setNow] = useState(() => Date.now())
@@ -122,6 +130,8 @@ export function useLive() {
       setFile(s.file)
       setLastError(s.error)
       setErrorId(s.errorId ?? 0)
+      setImported(s.imported ?? 0)
+      setSpeakers(s.speakers ?? 0)
       setStartedAt(s.startedAt ? new Date(s.startedAt) : null)
       if (s.state !== "recording") setLevel({ RMS: 0, DBFS: -120, Speaking: false })
     },
@@ -149,12 +159,12 @@ export function useLive() {
     return () => window.clearInterval(tick.current)
   }, [recording])
 
-  // discardFailed は、前の録音の失敗した区間のうち、破棄してよいと確かめた件数
-  const start = useCallback(
-    async (title: string, discardFailed = 0) => {
+  // begin は録音の開始と音声ファイルの取り込みの共通部分
+  const begin = useCallback(
+    async (call: () => Promise<main.Status>) => {
       let s: main.Status
       try {
-        s = await Start(title, discardFailed)
+        s = await call()
       } catch (e) {
         // 断られたときは、区間を読めていなければ読み直す(再送できる区間を画面に戻す)
         GetStatus()
@@ -166,6 +176,17 @@ export function useLive() {
       setNow(Date.now())
     },
     [applyStatus]
+  )
+
+  // discardFailed は、前の録音の失敗した区間のうち、破棄してよいと確かめた件数
+  const start = useCallback(
+    (title: string, discardFailed = 0) => begin(() => Start(title, discardFailed)),
+    [begin]
+  )
+  // importAudio はファイルを選ぶダイアログを出して、選んだ音声を文字起こしする(選ばなければ何もしない)
+  const importAudio = useCallback(
+    (discardFailed = 0) => begin(() => ImportAudio(discardFailed)),
+    [begin]
   )
 
   const sorted = useMemo(
@@ -185,7 +206,10 @@ export function useLive() {
     segments: sorted,
     level,
     elapsed,
+    imported,
+    speakers,
     start,
+    importAudio,
     stop: Stop,
   }
 }

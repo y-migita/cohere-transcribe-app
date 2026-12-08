@@ -6,8 +6,9 @@ export function installWailsMock() {
   const emit = (name: string, data: unknown) => listeners.get(name)?.forEach((cb) => cb(data))
 
   let settings = {
-    serverUrl: "http://127.0.0.1:8000",
-    model: "CohereLabs/cohere-transcribe-2.0",
+    model: "cohere-transcribe-2.0-q8",
+    diarize: true,
+    diarizer: "nemotron-3-diarization-q8",
     language: "ja",
     deviceId: "",
     saveDir: "~/Documents/LiveTranscribe",
@@ -23,8 +24,53 @@ export function installWailsMock() {
     "ありがとうございます。リリースは来週の水曜を予定しています。",
   ]
 
+  const entry = (id: string, kind: string, name: string, description: string, size: number, license: string) => ({
+    id, kind, name, description, size, license, repo: "", file: `${id}.gguf`,
+    licenseUrl: "https://huggingface.co", installed: kind === "transcribe" && !id.includes("nano"), downloading: false, done: 0,
+  })
+  const models = [
+    entry("cohere-transcribe-2.0-q8", "transcribe", "Cohere Transcribe 2", "精度を優先。日本語を含む 14 言語", 2352361856, "Apache-2.0"),
+    entry("cohere-transcribe-2.0-nano-q8", "transcribe", "Cohere Transcribe 2 nano", "軽くて速い。メモリの少ない Mac 向け", 527797280, "Apache-2.0"),
+    entry("nemotron-3-diarization-q8", "diarize", "Nemotron 3 Diarization", "最大 8 人まで分けられる", 108664384, "OpenMDW-1.1"),
+    entry("sortformer-4spk-v2.1-q8", "diarize", "Streaming Sortformer v2.1", "最大 4 人まで。少人数の会議向け", 139310336, "NVIDIA Open Model License"),
+  ]
+  for (const m of models) if (m.installed) m.done = m.size
+  const downloads = new Map<string, number>()
+  const download = (id: string) => {
+    const m = models.find((x) => x.id === id)
+    if (!m || m.installed || downloads.has(id)) return
+    m.downloading = true
+    emit("models:progress", { ...m })
+    downloads.set(id, window.setInterval(() => {
+      m.done = Math.min(m.size, m.done + m.size / 20)
+      if (m.done >= m.size) {
+        clearInterval(downloads.get(id))
+        downloads.delete(id)
+        Object.assign(m, { installed: true, downloading: false })
+      }
+      emit("models:progress", { ...m })
+    }, 200))
+  }
+
   let rec = 0
   const App = {
+    ListModels: async () => models.map((m) => ({ ...m })),
+    DownloadModel: async (id: string) => download(id),
+    CancelDownload: async (id: string) => {
+      const m = models.find((x) => x.id === id)
+      if (!m || !downloads.has(id)) return
+      clearInterval(downloads.get(id))
+      downloads.delete(id)
+      m.downloading = false
+      emit("models:progress", { ...m })
+    },
+    DeleteModel: async (id: string) => {
+      const m = models.find((x) => x.id === id)
+      if (!m) return
+      Object.assign(m, { installed: false, done: 0 })
+      emit("models:progress", { ...m })
+    },
+    ImportAudio: async (discardFailed: number) => App.Start("取り込んだ音声", discardFailed),
     GetSettings: async () => settings,
     GetStatus: async () => ({ state: "idle", backlog: 0, file: "", title: "", startedAt: "", error: "", segments: [] }),
     ListDevices: async () => [
@@ -55,8 +101,8 @@ export function installWailsMock() {
         }
         timers.push(window.setTimeout(() => emit("live:segment", seg), 800 + i * 1500))
         timers.push(window.setTimeout(() => emit("live:segment", i === 2
-          ? { ...seg, status: "failed", error: "文字起こしサーバーのエラー (500): model is loading", attempts: 4 }
-          : { ...seg, status: "done", text }), 1800 + i * 1500))
+          ? { ...seg, status: "failed", error: "文字起こしに失敗しました: メモリが足りません", attempts: 4 }
+          : { ...seg, status: "done", text, utterances: [{ speaker: (i % 2) + 1, start: seg.start, end: seg.end, text }] }), 1800 + i * 1500))
       })
       return status
     },
@@ -79,6 +125,7 @@ export function installWailsMock() {
       listeners.get(name)!.add(cb)
       return () => listeners.get(name)?.delete(cb)
     },
+    BrowserOpenURL: (url: string) => window.open(url, "_blank"),
     LogInfo: () => {},
     LogError: () => {},
   }

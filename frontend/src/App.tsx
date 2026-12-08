@@ -18,23 +18,29 @@ import {
   toast,
 } from "@ui-sdk/react/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
-import { CopyIcon, DownloadIcon, FolderOpenIcon, MicIcon, SettingsIcon, SquareIcon } from "lucide-react"
+import { CopyIcon, DownloadIcon, FileAudioIcon, FolderOpenIcon, MicIcon, SettingsIcon, SquareIcon } from "lucide-react"
 import { CopyTranscript, Export, GetSettings, RevealFile } from "../wailsjs/go/main/App"
 import type { main } from "../wailsjs/go/models"
 import { LevelMeter } from "./components/LevelMeter"
+import { ModelBanner } from "./components/ModelBanner"
 import { SettingsDialog } from "./components/SettingsDialog"
 import { TranscriptView } from "./components/TranscriptView"
 import { useLive } from "./hooks/useLive"
-import { LANGUAGES, MODELS } from "./lib/constants"
+import { findModel, useModels } from "./hooks/useModels"
+import { LANGUAGES } from "./lib/constants"
 import { errorMessage, formatDuration } from "./lib/format"
 
 export function App() {
   const live = useLive()
+  const models = useModels()
   const [settings, setSettings] = useState<main.SettingsView | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [title, setTitle] = useState("")
-  // 確認ダイアログで見せている失敗区間の件数(開いていなければ null)。開いたあとに増えても、見せた件数だけを渡す
-  const [confirmDiscard, setConfirmDiscard] = useState<number | null>(null)
+  // 確認ダイアログで見せている失敗区間の件数と、確かめたあとにすること(開いていなければ null)。
+  // 開いたあとに増えても、見せた件数だけを渡す
+  const [confirmDiscard, setConfirmDiscard] = useState<{ count: number; action: Action } | null>(null)
+  // 開始を Go に頼んで、まだ答えが来ていないもの(取り込みは変換に数秒〜数十秒かかる)
+  const [beginning, setBeginning] = useState<Action | null>(null)
 
   useEffect(() => {
     GetSettings()
@@ -54,24 +60,34 @@ export function App() {
   }
 
   const recording = live.state === "recording"
-  const busy = live.state !== "idle"
+  const busy = live.state !== "idle" || beginning !== null
   const hasSegments = live.segments.length > 0
   const failedCount = live.segments.filter((s) => s.status === "failed").length
   // 録音中は区間の知らせしか届かないので、送信待ちの数は区間からも数える
   const pendingCount = live.segments.filter((s) => s.status === "pending").length
 
+  // 選んでいるモデルがまだダウンロードされていなければ、録音も取り込みもできない
+  // (一覧を読めるまでは分からないので止めない。そのときは Go が断る)
+  const model = findModel(models.models, settings?.model)
+  const modelMissing = model !== undefined && !model.installed
+
   // discardFailed は、確認ダイアログで破棄してよいと確かめた失敗区間の件数
-  const onStart = async (discardFailed = 0) => {
+  const onBegin = async (action: Action, discardFailed = 0) => {
     // 次の録音を始めると、失敗した区間の音声は再送できなくなる
     if (failedCount > discardFailed) {
-      setConfirmDiscard(failedCount)
+      setConfirmDiscard({ count: failedCount, action })
       return
     }
     setConfirmDiscard(null)
+    setBeginning(action)
     try {
-      await live.start(title, discardFailed)
+      if (action === "import") await live.importAudio(discardFailed)
+      else await live.start(title, discardFailed)
     } catch (e) {
-      toast.error("録音を開始できませんでした", { description: errorMessage(e) })
+      const what = action === "import" ? "音声ファイルを取り込めませんでした" : "録音を開始できませんでした"
+      toast.error(what, { description: errorMessage(e) })
+    } finally {
+      setBeginning(null)
     }
   }
 
@@ -84,7 +100,7 @@ export function App() {
     }
   }
 
-  const modelLabel = MODELS.find((m) => m.value === settings?.model)?.label.split("(")[0] ?? settings?.model
+  const modelLabel = model?.name ?? settings?.model
   const langLabel = LANGUAGES.find((l) => l.value === settings?.language)?.label
 
   return (
@@ -104,8 +120,12 @@ export function App() {
         />
 
         <div className="flex items-center gap-3 text-sm">
-          <StatusBadge state={live.state} backlog={Math.max(live.backlog, pendingCount)} />
-          {busy && live.state !== "starting" && (
+          <StatusBadge
+            state={beginning === "import" && live.state === "idle" ? "converting" : live.state}
+            backlog={Math.max(live.backlog, pendingCount)}
+            importProgress={importProgress(live.imported, live.segments)}
+          />
+          {live.state !== "idle" && live.state !== "starting" && live.imported === 0 && (
             <span className="font-mono tabular-nums">{formatDuration(live.elapsed)}</span>
           )}
           <LevelMeter level={live.level} active={recording} />
@@ -118,10 +138,22 @@ export function App() {
               停止
             </Button>
           ) : (
-            <Button data-variant="solid" onClick={() => onStart()} disabled={busy}>
-              <MicIcon className="size-4" aria-hidden="true" />
-              録音開始
-            </Button>
+            <>
+              <Button
+                aria-label="音声ファイルを取り込む"
+                title="録音済みの音声ファイル(m4a・mp3・wav など)を文字起こし"
+                onClick={() => onBegin("import")}
+                disabled={busy || modelMissing}
+              >
+                <FileAudioIcon className="size-4" aria-hidden="true" />
+                {/* 文字を span に入れる(アイコンだけの子だと、UI SDK がアイコンボタンの大きさにする) */}
+                <span>取り込む</span>
+              </Button>
+              <Button data-variant="solid" onClick={() => onBegin("start")} disabled={busy || modelMissing}>
+                <MicIcon className="size-4" aria-hidden="true" />
+                録音開始
+              </Button>
+            </>
           )}
           <Tooltip>
             <TooltipTrigger render={<Button aria-label="設定" onClick={openSettings} />}>
@@ -131,6 +163,16 @@ export function App() {
           </Tooltip>
         </div>
       </header>
+
+      {settings && (
+        <ModelBanner
+          models={models.models}
+          model={settings.model}
+          diarizer={settings.diarize ? settings.diarizer : ""}
+          download={models.download}
+          cancel={models.cancel}
+        />
+      )}
 
       <TranscriptView segments={live.segments} recording={recording} speaking={live.level.Speaking} />
 
@@ -180,12 +222,15 @@ export function App() {
           <div className="flex flex-col gap-1">
             <DialogTitle>再送していない区間があります</DialogTitle>
             <DialogDescription>
-              文字起こしに失敗した区間が {confirmDiscard} 件あります。次の録音を始めると、これらの音声は再送できなくなります。
+              文字起こしに失敗した区間が {confirmDiscard?.count} 件あります。次の録音を始めると、これらの音声は再送できなくなります。
             </DialogDescription>
           </div>
           <div className="flex justify-end gap-2">
             <DialogClose>再送に戻る</DialogClose>
-            <Button data-variant="solid" onClick={() => onStart(confirmDiscard ?? 0)}>
+            <Button
+              data-variant="solid"
+              onClick={() => confirmDiscard && onBegin(confirmDiscard.action, confirmDiscard.count)}
+            >
               破棄して開始
             </Button>
           </div>
@@ -199,6 +244,10 @@ export function App() {
           settings={settings}
           onSettingsChange={setSettings}
           locked={busy}
+          models={models.models}
+          download={models.download}
+          cancel={models.cancel}
+          remove={models.remove}
         />
       )}
 
@@ -217,7 +266,19 @@ export function App() {
   )
 }
 
-function StatusBadge({ state, backlog }: { state: string; backlog: number }) {
+type Action = "start" | "import"
+
+// importProgress は音声ファイルの取り込みがどこまで進んだか(0〜100)。マイクの録音なら null
+function importProgress(imported: number, segments: { end: number }[]) {
+  if (imported <= 0) return null
+  const done = segments.reduce((max, s) => Math.max(max, s.end), 0)
+  return Math.min(100, Math.round((done / imported) * 100))
+}
+
+function StatusBadge({ state, backlog, importProgress }: { state: string; backlog: number; importProgress: number | null }) {
+  if (state === "recording" && importProgress !== null) {
+    return <span className="font-medium tabular-nums">取り込み中 {importProgress}%</span>
+  }
   if (state === "recording") {
     return (
       <span className="flex items-center gap-1.5 font-medium text-rec">
@@ -226,11 +287,17 @@ function StatusBadge({ state, backlog }: { state: string; backlog: number }) {
       </span>
     )
   }
+  if (state === "converting") {
+    return <span className="text-muted-fg">音声ファイルを読み込み中…</span>
+  }
   if (state === "starting") {
-    return <span className="text-muted-fg">マイクを準備中…</span>
+    return <span className="text-muted-fg">{importProgress !== null ? "音声ファイルを読み込み中…" : "マイクを準備中…"}</span>
   }
   if (state === "finishing") {
     return <span className="text-muted-fg">仕上げ中…(残り {backlog})</span>
+  }
+  if (state === "speakers") {
+    return <span className="text-muted-fg">話者を分けています…</span>
   }
   return <span className="text-muted-fg">停止中</span>
 }

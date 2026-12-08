@@ -8,7 +8,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@ui-sdk/react/dialog"
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
+import { Field, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
 import {
   NumberInput,
@@ -25,12 +25,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select"
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { toast } from "@ui-sdk/react/toast"
 import { XIcon } from "lucide-react"
 import { ChooseSaveDir, ListDevices, UpdateSettings } from "../../wailsjs/go/main/App"
 import type { main, mic } from "../../wailsjs/go/models"
-import { DEFAULT_DEVICE, LANGUAGES, MODELS, SERVER_COMMAND } from "../lib/constants"
+import type { ModelStatus } from "../hooks/useModels"
+import { DEFAULT_DEVICE, LANGUAGES } from "../lib/constants"
 import { errorMessage } from "../lib/format"
+import { ModelPicker } from "./ModelPicker"
 
 type Props = {
   open: boolean
@@ -38,9 +41,15 @@ type Props = {
   settings: main.SettingsView
   onSettingsChange: (s: main.SettingsView) => void
   locked: boolean
+  models: ModelStatus[]
+  download: (id: string) => void
+  cancel: (id: string) => void
+  remove: (id: string) => void
 }
 
-export function SettingsDialog({ open, onOpenChange, settings, onSettingsChange, locked }: Props) {
+export function SettingsDialog(props: Props) {
+  const { open, onOpenChange, settings, onSettingsChange, locked, models } = props
+  const actions = { download: props.download, cancel: props.cancel, remove: props.remove }
   const [devices, setDevices] = useState<mic.Device[]>([])
   const [draft, setDraft] = useState(settings)
 
@@ -57,8 +66,9 @@ export function SettingsDialog({ open, onOpenChange, settings, onSettingsChange,
     try {
       onSettingsChange(
         await UpdateSettings({
-          serverUrl: draft.serverUrl,
           model: draft.model,
+          diarize: draft.diarize,
+          diarizer: draft.diarizer,
           language: draft.language,
           deviceId: draft.deviceId,
           saveDir: draft.saveDir,
@@ -82,10 +92,8 @@ export function SettingsDialog({ open, onOpenChange, settings, onSettingsChange,
     }
   }
 
-  // 設定ファイルに書いた自前のモデル(変換したフォルダなど)も選べるようにしておく。
-  // 保存済みの値から作るので、一覧のモデルを選んだあとでも元のモデルに戻せる
-  const custom = [...new Set([settings.model, draft.model])].filter((v) => v && !MODELS.some((m) => m.value === v))
-  const models = [...MODELS, ...custom.map((v) => ({ value: v, label: v }))]
+  const transcribers = models.filter((m) => m.kind === "transcribe")
+  const diarizers = models.filter((m) => m.kind === "diarize")
 
   return (
     <Dialog open={open} onOpenChange={(o) => onOpenChange(o)}>
@@ -96,65 +104,70 @@ export function SettingsDialog({ open, onOpenChange, settings, onSettingsChange,
           <DialogDescription>
             {locked
               ? "録音中の変更は、次の録音から反映されます。"
-              : "この Mac で動かす文字起こしサーバーと、文字起こしの設定です。音声は外に出ません。"}
+              : "文字起こしも話者分離もこの Mac の中で行い、音声は外に出ません。ネットにつなぐのはモデルのダウンロード(Hugging Face)だけです。"}
           </DialogDescription>
         </div>
 
         <div className="flex max-h-[65vh] flex-col gap-5 overflow-y-auto py-1 pr-1">
-          <Field>
-            <FieldLabel>文字起こしサーバーの URL</FieldLabel>
-            <Input
-              value={draft.serverUrl}
-              onValueChange={(v: string) => setDraft((d) => ({ ...d, serverUrl: v }))}
-              placeholder="http://127.0.0.1:8000"
-            />
-            <FieldDescription>
-              先にターミナルでサーバー(mlx-audio)を起動しておきます:
-              <code className="mt-1 block select-all break-all rounded bg-muted px-2 py-1 font-mono text-[11px]">
-                {SERVER_COMMAND}
-              </code>
-            </FieldDescription>
-          </Field>
+          <ModelPicker
+            label="文字起こしのモデル"
+            name="model"
+            models={transcribers}
+            value={draft.model}
+            onChange={(id) => setDraft((d) => ({ ...d, model: id }))}
+            locked={locked}
+            {...actions}
+          />
 
-          <div className="grid grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Select value={draft.model} onValueChange={(v: string | null) => v && setDraft((d) => ({ ...d, model: v }))}>
-                <SelectLabel>モデル</SelectLabel>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {models.map((m) => (
-                    <SelectItem key={m.value} value={m.value}>
-                      {m.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Select
-                value={draft.language}
-                onValueChange={(v: string | null) => v && setDraft((d) => ({ ...d, language: v }))}
-              >
-                <SelectLabel>言語</SelectLabel>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {LANGUAGES.map((l) => (
-                    <SelectItem key={l.value} value={l.value}>
-                      {l.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="flex flex-col gap-1.5">
+            <Select
+              value={draft.language}
+              onValueChange={(v: string | null) => v && setDraft((d) => ({ ...d, language: v }))}
+            >
+              <SelectLabel>言語</SelectLabel>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LANGUAGES.map((l) => (
+                  <SelectItem key={l.value} value={l.value}>
+                    {l.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-fg">いつも話したとおりに書き起こします。</p>
           </div>
-          <p className="-mt-3 text-xs text-muted-fg">
-            モデルは最初の文字起こしでダウンロードされるので、最初の 1 区間だけ時間がかかります。いつも話したとおりに書き起こします。
-          </p>
+
+          <hr className="border-line" />
+
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-4">
+              <span className="flex flex-col gap-0.5">
+                <span className="text-sm font-medium">話者を分ける</span>
+                <span className="text-xs text-muted-fg">
+                  録音を止めたあと、録音全体を見て「話者1」「話者2」…と書き分けます。
+                </span>
+              </span>
+              <Switch
+                aria-label="話者を分ける"
+                checked={draft.diarize}
+                onCheckedChange={(v: boolean | "indeterminate") => setDraft((d) => ({ ...d, diarize: v === true }))}
+              >
+                <SwitchThumb />
+              </Switch>
+            </div>
+            <ModelPicker
+              label="話者分離のモデル"
+              name="diarizer"
+              models={diarizers}
+              value={draft.diarizer}
+              onChange={(id) => setDraft((d) => ({ ...d, diarizer: id }))}
+              disabled={!draft.diarize}
+              locked={locked}
+              {...actions}
+            />
+          </div>
 
           <hr className="border-line" />
 

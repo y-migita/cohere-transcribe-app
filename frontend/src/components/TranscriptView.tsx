@@ -55,7 +55,17 @@ function SegmentRow({ segment: s }: { segment: Segment }) {
       <time className="pt-0.5 font-mono text-xs tabular-nums text-muted-fg" dateTime={String(s.wallTime)}>
         {formatClock(String(s.wallTime))}
       </time>
-      {s.status === "done" && <p className="text-[15px] leading-relaxed">{s.text}</p>}
+      {s.status === "done" && !s.utterances?.length && <p className="text-[15px] leading-relaxed">{s.text}</p>}
+      {s.status === "done" && !!s.utterances?.length && (
+        <div className="flex flex-col gap-1.5">
+          {s.utterances.map((u, i) => (
+            <p key={i} className="text-[15px] leading-relaxed">
+              <SpeakerChip speaker={u.speaker} />
+              {u.text}
+            </p>
+          ))}
+        </div>
+      )}
       {s.status === "pending" && (
         <div className="flex flex-col gap-2 py-1.5" aria-label="文字起こし中">
           <div className="h-3 w-4/5 animate-pulse rounded bg-muted" />
@@ -83,6 +93,31 @@ function SegmentRow({ segment: s }: { segment: Segment }) {
   )
 }
 
+// 話者ごとの色(8 人まで。それより多ければ繰り返す)。暗い背景では明るい色にする
+const SPEAKER_COLORS = [
+  ["#2563eb", "#60a5fa"],
+  ["#db2777", "#f472b6"],
+  ["#059669", "#34d399"],
+  ["#d97706", "#fbbf24"],
+  ["#7c3aed", "#a78bfa"],
+  ["#0891b2", "#22d3ee"],
+  ["#dc2626", "#f87171"],
+  ["#65a30d", "#a3e635"],
+]
+
+function SpeakerChip({ speaker }: { speaker: number }) {
+  const [light, dark] = SPEAKER_COLORS[(speaker - 1 + SPEAKER_COLORS.length) % SPEAKER_COLORS.length]
+  const color = `light-dark(${light}, ${dark})`
+  return (
+    <span
+      className="mr-2 inline-block rounded px-1.5 py-px align-[1px] text-xs font-medium"
+      style={{ color, backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)` }}
+    >
+      話者{speaker}
+    </span>
+  )
+}
+
 function EmptyState({ recording }: { recording: boolean }) {
   return (
     <li className="flex flex-col items-center gap-3 py-24 text-center text-muted-fg">
@@ -91,9 +126,9 @@ function EmptyState({ recording }: { recording: boolean }) {
         <p>話し始めると、区切りごとにここへ文字起こしが追加されます。</p>
       ) : (
         <>
-          <p className="text-fg">会議名を入れて「録音開始」を押してください。</p>
+          <p className="text-fg">会議名を入れて「録音開始」を押すか、録音済みの音声ファイルを取り込んでください。</p>
           <p className="text-sm">
-            発話の切れ目で区切ってこの Mac の Transcribe 2 に送り、数秒〜十数秒遅れで追記していきます。
+            発話の切れ目で区切ってこの Mac の中で文字起こしし、数秒遅れで追記していきます。止めたあとで話者を分けます。
           </p>
         </>
       )}

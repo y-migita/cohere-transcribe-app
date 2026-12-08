@@ -42,10 +42,31 @@ test("失敗した区間の再送ボタンはその seq で Retry を呼ぶ", as
 
 test("区間がないときは案内を出し、録音中は聞き取り中を示す", () => {
   const { rerender } = render(<TranscriptView recording={false} speaking={false} segments={[]} />)
-  expect(screen.getByText("会議名を入れて「録音開始」を押してください。")).toBeTruthy()
+  expect(screen.getByText(/会議名を入れて「録音開始」を押すか/)).toBeTruthy()
   expect(screen.queryByText("待機中")).toBeNull()
 
   rerender(<TranscriptView recording speaking segments={[]} />)
   expect(screen.getByText(/話し始めると/)).toBeTruthy()
   expect(screen.getByText("聞き取り中…")).toBeTruthy()
+})
+
+test("話者が分かっている区間は、発言ごとに話者を付けて並べる", () => {
+  render(
+    <TranscriptView
+      recording={false}
+      speaking={false}
+      segments={[
+        seg(0, {
+          text: "おはようございます。よろしくお願いします。",
+          utterances: [
+            { speaker: 1, start: 0, end: 4, text: "おはようございます。" },
+            { speaker: 2, start: 4, end: 9, text: "よろしくお願いします。" },
+          ],
+        }),
+      ]}
+    />
+  )
+  const region = screen.getByRole("region", { name: "文字起こし" })
+  expect(within(region).getByText("話者1").parentElement?.textContent).toBe("話者1おはようございます。")
+  expect(within(region).getByText("話者2").parentElement?.textContent).toBe("話者2よろしくお願いします。")
 })
