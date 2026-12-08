@@ -2,48 +2,66 @@
 
 [![Live Transcribe の紹介動画](promo/out/thumbnail-1280.png)](promo/out/promo.mp4)
 
-会議の音声をマイクから録音し続け、[Cohere Transcribe 2](https://cohere.com/blog/transcribe-2) で文字起こしして順に画面へ表示していく macOS アプリです。Transcribe 2 はオープンウェイト(Apache 2.0)なので、モデルはローカルで動かします。音声は外に出ず、API キーも要りません。画像をクリックすると 30 秒の紹介動画が開きます。
+会議の音声をマイクから録音し続け、[Cohere Transcribe 2](https://cohere.com/blog/transcribe-2) で文字起こしして順に画面へ表示していく macOS アプリです。録音済みの音声ファイルも取り込めます。録音を止めたあとは、録音全体を見て「話者1」「話者2」…と話者を分けます。
+
+Transcribe 2 はオープンウェイト(Apache 2.0)なので、文字起こしも話者分離もアプリの中で動かします。音声は外に出ず、API キーも、別に起動するサーバーも要りません。ネットにつなぐのは、最初にモデルをダウンロードするときだけです。画像をクリックすると 30 秒の紹介動画が開きます。
 
 Wails v2(Go)、React 19、[UI SDK](https://ui-sdk.dev/)、Tailwind CSS v4 で作っています。
 
+## ダウンロード
+
+[Releases](https://github.com/y-migita/cohere-transcribe-app/releases) から zip をダウンロードし、中の「Live Transcribe」を「アプリケーション」に移してください。Developer ID で署名し、Apple の公証を受けています。macOS 14 以降、Apple シリコン(M1 以降)の Mac で動きます。
+
+初めて起動すると、文字起こしのモデルをダウンロードするよう案内が出ます。
+
 ## しくみ
 
-モデルは [mlx-audio](https://github.com/Blaizzy/mlx-audio) のサーバー(`mlx_audio.server`)で動かし、アプリは OpenAI 互換の `POST /v1/audio/transcriptions` に音声を送ります。このエンドポイントはファイル単位でしか受け付けないので、ストリーミングではなく、音声を区切って 1 つずつ送ります。
+文字起こしと話者分離には [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)(ggml、Metal で GPU を使う)を使います。アプリに静的リンクしているので、Python やサーバーは要りません。ストリーミングではなく、音声を区切って 1 区間ずつ文字起こしします。
 
 1. Go 側で miniaudio(malgo)を使い、マイク入力を 16kHz モノラルで録音し続ける
 2. 音量からノイズフロアを推定し、8 秒を過ぎてから 0.6 秒の無音が続いたところで区切る。無音がないまま 25 秒たったら、直近 2 秒のうち一番静かな位置で区切る
-3. 無音だけの区間は捨て、残りを WAV にして 1 区間ずつサーバーに送る。接続できないときや 5xx が返ったときは、間隔をあけて最大 4 回までリトライする
-4. 返ってきた結果を区間の順に画面へ並べ、確定するたびに Markdown を自動保存する
+3. 無音だけの区間は捨て、残りを 1 区間ずつ文字起こしする。メモリが足りないときなどは、間隔をあけて最大 4 回までリトライする
+4. 結果を区間の順に画面へ並べ、確定するたびに Markdown を自動保存する
+5. 録音を止めて全区間の文字起こしが終わったら、録音全体を話者分離のモデルにかけ、単語ごとの時刻を使って発言を話者ごとに分ける
 
-話してから画面に出るまで、数秒から十数秒かかります。区切りの長さは設定で変えられます。
+話してから画面に出るまでは数秒です。手元の M シリーズの Mac では、110 秒の音声を 2B のモデルで 1.6 秒ほど(モデルの読み込みを含む)で文字起こしできました。区切りの長さは設定で変えられます。
 
-## 必要なもの
+## ソースからビルドする
 
-- Apple Silicon の Mac(mlx-audio は Apple の MLX で動きます)
-- [mise](https://mise.jdx.dev/)(Go、Node、uv、Wails CLI のバージョンは `mise.toml` で固定しています)
-- Xcode Command Line Tools(miniaudio を cgo でビルドするのに使います)
+必要なもの:
 
-## 使い方
+- Apple シリコンの Mac(macOS 14 以降)
+- [mise](https://mise.jdx.dev/)(Go、Node、Wails CLI のバージョンは `mise.toml` で固定しています)
+- Xcode Command Line Tools と cmake(transcribe.cpp と miniaudio を cgo でビルドするのに使います。cmake は `brew install cmake`)
 
 ```bash
 mise install
 (cd frontend && npm install)
-mise run local-server  # 文字起こしサーバーを起動(別のターミナルで動かしたままにする)
 mise run dev           # 開発モード
 mise run build         # build/bin/live-transcribe.app を作る
 mise run test          # 単体テスト(Go とフロントエンド)と型チェック
 mise run e2e           # E2E テスト
 ```
 
-`mise run local-server` は uv で mlx-audio を取得して、127.0.0.1:8000 で待ち受けます。アプリが音声を送る先はローカル(`127.0.0.1`、`::1`、`localhost`)だけです。設定の URL にほかのホストは指定できず、サーバーからリダイレクトが返っても従いません。
+最初のビルドでは `mise run native` が transcribe.cpp をバージョン固定で取ってきて `.native` にビルドします(2 分ほど)。2 回目からはビルド済みのものを使います。cgo のフラグ(対応する macOS の指定など)は `mise.toml` の `[env]` に入っているので、`go build` や `go test` は `mise exec --` 経由か、mise を有効にしたシェルで実行してください。
 
-mlx-audio を pip で入れるときは `[server]` を付けてください。付けないと FastAPI が入らず、サーバーが起動しません。
-
-```bash
-pip install -U "mlx-audio[server]>=0.6.10"
-```
+## 使い方
 
 初めて録音を始めると、macOS がマイクの使用許可を求めます。拒否してしまったときは「システム設定 > プライバシーとセキュリティ > マイク」で許可してください。
+
+### 音声ファイルの取り込み
+
+「取り込む」を押して音声ファイル(m4a、mp3、wav、aiff、caf、flac、mp4 など)を選ぶと、録音したときと同じように区切って文字起こしします。ファイルは macOS の `afconvert` で 16kHz モノラルに変換してから流すので、macOS で再生できる形式ならたいてい読めます。ファイル名が会議名になり、最後まで終わると自動で止まって話者を分けます。文字起こしが追いつくのを待ちながら流すので、長いファイルでも区間を落としません。
+
+### 話者分離
+
+設定の「話者を分ける」がオンなら、録音を止めたあと(取り込みなら最後まで終わったあと)に、録音全体の話者を分けます。画面と保存したファイルでは、発言ごとに「話者1」「話者2」…と付きます。番号は話し始めた順で、名前の割り当てはしません。
+
+話者分離のために、録音中は録音全体を一時ファイル(`$TMPDIR/livetranscribe-rec-*.pcm`、自分だけが読める権限)に書いておき、話者を分け終えたら消します(落ちたり強制終了したりして残ったものは、次に起動したときに消します)。話者分離をオフにすると、一時ファイルも作りません。
+
+長い録音ほど、話者分離でメモリを使います。手元で測ったところ、60 分で約 2 GB、3 時間で約 5.6 GB でした(かかった時間は 7〜12 秒)。メモリの少ない Mac で長い会議を録るときは、話者分離をオフにするか、録音を分けてください。
+
+声の似た話者(たとえば同じくらいの声の高さの男性 2 人)は、1 人にまとめられることがあります。少人数の会議なら、Sortformer のほうがうまく分けられることがあります。
 
 ### 保存と書き出し
 
@@ -62,18 +80,19 @@ pip install -U "mlx-audio[server]>=0.6.10"
 
 ### モデル
 
-設定の「モデル」で選びます。Apple Silicon の Mac で日本語の会議音声を試したところ、どのモデルでも文字起こしの結果は同じでした。モデルを読み込んだあとは、13 秒の音声を 0.1〜0.3 秒で文字起こしできます。
+設定で選び、その場でダウンロードや削除ができます。どれも transcribe.cpp 用の GGUF(Q8_0)です。
 
-| モデル | サイズ | |
-| --- | --- | --- |
-| `CohereLabs/cohere-transcribe-2.0` | 約 4.3GB | 本家の 2B。デフォルト |
-| `mlx-community/cohere-transcribe-2.0-8bit` | 約 2.6GB | 2B を mlx-audio 用に 8bit へ変換したもの |
-| `CohereLabs/cohere-transcribe-2.0-nano` | 約 0.9GB | 本家の Nano(450M) |
-| `mlx-community/cohere-transcribe-2.0-nano-8bit` | 約 0.6GB | Nano の 8bit |
+| モデル | 用途 | サイズ | ライセンス | |
+| --- | --- | --- | --- | --- |
+| Cohere Transcribe 2 | 文字起こし | 2.4 GB | Apache-2.0 | 2B。デフォルト |
+| Cohere Transcribe 2 nano | 文字起こし | 530 MB | Apache-2.0 | 450M。軽くて速い |
+| Nemotron 3 Diarization | 話者分離 | 110 MB | OpenMDW-1.1 | 最大 8 人。デフォルト |
+| Streaming Sortformer v2.1 | 話者分離 | 140 MB | NVIDIA Open Model License | 最大 4 人 |
 
-- モデルは最初の文字起こしのときに Hugging Face からダウンロードされ、`~/.cache/huggingface` に残ります。そのため最初の 1 区間だけ、20〜70 秒ほどかかります
-- mlx-audio のサーバーは整形モードに対応していないので、話したとおりそのまま書き起こします。「えー」などのフィラーや言い直しも残ります
-- 4bit などに量子化したモデルを使いたいときは、mlx-audio の変換コマンドで作ったフォルダのパスを `settings.json` の `model` に書きます
+- モデルは Hugging Face から、コミットを固定した URL でダウンロードし、SHA-256 が一致したものだけを使います。ダウンロード先は `~/Library/Application Support/LiveTranscribe/models` です。途中で止めても、次は続きからダウンロードします
+- アプリがネットにつなぐのは、このモデルのダウンロード(`huggingface.co` と、そこからリダイレクトされる `*.hf.co` に HTTPS で)だけです。音声や文字起こしは送りません
+- 話したとおりそのまま書き起こします。「えー」などのフィラーや言い直しも残ります
+- 録音中や文字起こしの途中は、モデルを削除できません
 
 ### オンライン会議の相手の声も録るには
 
@@ -88,42 +107,41 @@ pip install -U "mlx-audio[server]>=0.6.10"
 
 | 種類 | コマンド | 内容 |
 | --- | --- | --- |
-| Go の単体テスト | `go test ./...`(先に `cd frontend && npm run build` で `frontend/dist` を作っておく。`mise run test` は自動で用意します) | サーバーのクライアント(テスト用のフェイク HTTP サーバー相手)、区切り、WAV、セッションの順序と再送と停止、設定の保存と古い設定の引き継ぎ、書き出し形式、`App` の録音〜自動保存〜終了時の待ち合わせ |
+| Go の単体テスト | `mise exec -- go test ./...`(先に `cd frontend && npm run build` で `frontend/dist` を作っておく。`mise run test` は自動で用意します) | 区切り、WAV、セッションの順序と再送と停止、話者の割り当て、モデルのダウンロード(続きから、ハッシュの照合、ホストの制限)、設定の保存と古い設定の引き継ぎ、書き出し形式、`App` の録音〜取り込み〜話者分離〜自動保存〜終了時の待ち合わせ |
 | フロントエンドの単体テスト | `cd frontend && npm test` | Vitest + Testing Library。Go のバインディングとイベントはモックに差し替え |
 | E2E | `mise run e2e` | Playwright で、開発モード + `-tags e2e` でビルドしたアプリの画面を操作する |
 
-E2E 用のアプリは `frontend/e2e/start-app.sh` が `frontend/e2e/.bin` にビルドします(`wails dev` は配布用の `build/bin` を上書きするので使いません)。`-tags e2e` のときだけ入るフック(`hooks_e2e.go`)と、先に書いておく設定ファイルで、次の 3 つを差し替えます。マイクやモデルは使いません。
+E2E 用のアプリは `frontend/e2e/start-app.sh` が `frontend/e2e/.bin` にビルドします(`wails dev` は配布用の `build/bin` を上書きするので使いません)。`-tags e2e` のときだけ入るフック(`hooks_e2e.go`)と、先に書いておく設定ファイルで、次のものを差し替えます。マイクやモデルは使いません。
 
 - マイク入力 → `frontend/e2e/.tmp/speech.wav` を 4 倍速で流す
-- 文字起こしサーバー → `frontend/e2e/fake-server.mjs`(mlx-audio と同じ形で返し、2 区間目だけ一度 400 を返す)
-- 設定と保存先 → `frontend/e2e/.tmp` の中
+- 文字起こしのエンジン → `frontend/e2e/fake-server.mjs`(OpenAI 互換の形で返し、2 区間目だけ一度 400 を返す)
+- 話者分離 → 10 秒ごとに話者 1・2 を交互に割り当てる
+- 取り込むファイルを選ぶダイアログ → `speech.wav` を選んだことにする
+- 設定、モデル、保存先 → `frontend/e2e/.tmp` の中
 
-録音 → 区切って送信 → 失敗の再送 → 停止 → Markdown の自動保存までを、画面の表示、フェイクサーバーが受け取ったリクエスト、保存されたファイルの 3 点から確かめます。Chrome が必要です。実行中はアプリのウィンドウも開きます。
+録音 → 区切って文字起こし → 失敗の再送 → 停止 → 話者分離 → Markdown の自動保存までと、音声ファイルの取り込みを、画面の表示、フェイクサーバーが受け取った音声、保存されたファイルの 3 点から確かめます。Chrome が必要です。実行中はアプリのウィンドウも開きます。
 
-### 実機での確認
+### 本物のモデルでの確認
 
-単体テストと E2E では実際のモデルとマイクを使わないので、そこは手動で確認します。先に `mise run local-server` でサーバーを起動しておきます。`test-local` と `e2e-local` は、必要な環境変数が未設定のままテストをスキップして通ってしまうのを防ぐため、未設定ならエラーで止まります。
+単体テストと E2E では本物のモデルとマイクを使わないので、そこは別に確かめます。モデルは先にアプリでダウンロードしておきます。どれも、必要な環境変数がないとテストを飛ばして通ってしまうので、変数がなければエラーで止まります。
 
 テスト用の音声は macOS の `say` で作れます。
-
-```bash
-say -v Kyoko -o sample.wav --data-format=LEI16@16000 "それでは定例を始めます。先週の振り返りからお願いします。"
-```
-
-音声ファイルを 1 つサーバーに送ります。モデルは `LOCAL_ASR_MODEL` で変えられます(デフォルトは Nano)。
-
-```bash
-LOCAL_ASR_URL=http://127.0.0.1:8000 TRANSCRIBE_TEST_AUDIO="$PWD/sample.wav" mise run test-local
-```
-
-アプリ全体(音声の区切り → サーバー → 画面 → Markdown 保存)を本物のモデルで通すときは、間をはさんだ会議の音声を作って E2E を流します。`E2E_EXPECT` には、保存された Markdown に含まれていてほしい語句を `|` 区切りで指定します。
 
 ```bash
 say -v Kyoko -o meeting.wav --data-format=LEI16@16000 "それでは定例会議を始めます。[[slnc 1500]] 次回は木曜日の午後三時からです。"
 ```
 
+エンジンだけを確かめます(文字起こしと話者分離)。
+
 ```bash
-LOCAL_ASR_URL=http://127.0.0.1:8000 E2E_AUDIO_FILE="$PWD/meeting.wav" E2E_EXPECT="定例会議|木曜日" mise run e2e-local
+M="$HOME/Library/Application Support/LiveTranscribe/models"
+ENGINE_TEST_MODEL="$M/cohere-transcribe-2.0-Q8_0.gguf" ENGINE_TEST_DIARIZER="$M/Nemotron-3-Diarization-Q8_0.gguf" ENGINE_TEST_AUDIO="$PWD/meeting.wav" mise run test-engine
+```
+
+アプリ全体(取り込み → 文字起こし → 話者分離 → 画面 → Markdown 保存)を本物のモデルで通します。`E2E_EXPECT` には、文字起こしに含まれていてほしい語句を `|` 区切りで指定します。
+
+```bash
+E2E_AUDIO_FILE="$PWD/meeting.wav" E2E_EXPECT="定例会議|木曜日" mise run e2e-real
 ```
 
 マイクから 2 秒録れるかを確かめます(マイク許可のダイアログが出ます)。
@@ -132,19 +150,41 @@ LOCAL_ASR_URL=http://127.0.0.1:8000 E2E_AUDIO_FILE="$PWD/meeting.wav" E2E_EXPECT
 mise run test-mic
 ```
 
+## リリース
+
+`mise run release` で、配布用のアプリをビルドし、Developer ID で署名(Hardened Runtime)・公証して、GitHub Releases に下書きを作ります。バージョンは `wails.json` の `info.productVersion` です。先に次の 2 つを用意します。
+
+1. Apple Developer の Certificates で「Developer ID Application」の証明書を作り(Account Holder だけが作れます)、キーチェーンに入れる
+2. appleid.apple.com で App 用パスワードを作り、公証用のプロファイルを保存する
+
+```bash
+xcrun notarytool store-credentials live-transcribe-notary --apple-id <Apple ID> --team-id <チーム ID>
+```
+
+変更をコミットして push してから実行します。足りないものがあれば、ビルドの前に止まります。下書きの中身を確かめてから、GitHub で公開してください。証明書なしで手元の確認用だけを作るときは `mise run release -- --adhoc` です。
+
+transcribe.cpp と ggml を静的リンクしているので、それらのライセンスを `Live Transcribe.app/Contents/Resources/licenses` に同梱しています。
+
 ## 構成
 
 | パス | 内容 |
 | --- | --- |
 | `app.go` | フロントエンドに公開するメソッド(開始、停止、再送、設定、書き出し)とイベント |
-| `internal/asr` | 文字起こしサーバー(mlx-audio、OpenAI 互換)のクライアント |
+| `app_native.go` | 文字起こしのエンジンをモデルごとに開いて使い回す |
+| `app_models.go` | モデルの一覧、ダウンロード、削除 |
+| `app_import.go` | 音声ファイルの取り込み(afconvert で変換して流す) |
+| `app_speakers.go` | 録音全体の一時ファイルと、止めたあとの話者分離 |
+| `internal/engine` | transcribe.cpp を cgo で呼ぶ部分(文字起こしと話者分離) |
+| `internal/models` | モデルの一覧(コミットと SHA-256 を固定)と、続きからのダウンロード |
+| `internal/asr` | 文字起こしの要求と結果の型と、OpenAI 互換の HTTP クライアント(E2E 用) |
 | `internal/audio` | 区切り(無音検出)と WAV エンコード |
-| `internal/live` | 区切り → 送信 → 結果の順序管理をまとめたセッション |
+| `internal/live` | 区切り → 文字起こし → 結果の順序管理と、話者の割り当てをまとめたセッション |
 | `internal/mic` | malgo によるマイク入力とデバイス一覧 |
-| `internal/filesource` | WAV をマイクの代わりに流す音声ソース(E2E 用) |
+| `internal/filesource` | WAV をマイクの代わりに流す音声ソース(取り込みと E2E 用) |
 | `internal/config` | 設定の保存と、古い設定ファイルの引き継ぎ |
 | `internal/transcript` | Markdown / テキスト / SRT への変換 |
-| `hooks_e2e.go` | `-tags e2e` のときだけ入る差し替え(設定の場所と音声ソース) |
+| `hooks_e2e.go` | `-tags e2e` のときだけ入る差し替え(設定とモデルの場所、音声ソース、文字起こし、話者分離) |
+| `scripts` | transcribe.cpp のビルド(`build-native.sh`)と、署名・公証・リリース(`release.sh`) |
 | `frontend/e2e` | Playwright の E2E とフェイクの文字起こしサーバー |
 | `frontend/src` | React の画面。`src/dev/mockWails.ts` は `npm run dev` を `http://localhost:5173/?mock` で開いたときだけ使うモック |
 | `promo` | 紹介動画とサムネイル。`promo.html` を Playwright で 1 フレームずつ撮り、ffmpeg でつなぐ。BGM は `music.py` で合成する |
