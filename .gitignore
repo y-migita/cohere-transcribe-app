@@ -1,0 +1,8 @@
+build/bin
+node_modules
+frontend/dist
+sample.wav
+frontend/e2e/.tmp
+frontend/test-results
+frontend/playwright-report
+frontend/e2e/.bin

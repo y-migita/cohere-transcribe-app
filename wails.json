@@ -1,0 +1,13 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "live-transcribe",
+  "outputfilename": "LiveTranscribe",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "author": {
+    "name": "右田 優希",
+    "email": "95598040+y-migita@users.noreply.github.com"
+  }
+}
