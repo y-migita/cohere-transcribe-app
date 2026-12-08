@@ -1,13 +1,27 @@
 import { defineConfig } from "@playwright/test"
 import { existsSync, mkdirSync, realpathSync } from "node:fs"
 import { isAbsolute, join, sep } from "node:path"
-import { APP_PORT, AUDIO_DONE, FAKE_PORT, FAKE_URL, TMP, VITE_PORT } from "./e2e/env.ts"
+import {
+  APP_PORT,
+  AUDIO_DONE,
+  FAKE_DIARIZE_SECONDS,
+  FAKE_PORT,
+  FAKE_URL,
+  MODELS_DIR,
+  SPEECH_FILE,
+  TMP,
+  VITE_PORT,
+} from "./e2e/env.ts"
+
+// E2E_REAL=1 なら、偽サーバーではなく本物のモデル(~/Library/Application Support/LiveTranscribe/models)で
+// 文字起こしと話者分離をする(real-local.spec.ts 用)
+const real = process.env.E2E_REAL === "1"
 
 // 本物の会議音声(real-local.spec.ts 用)。アプリは別のフォルダから起動するので絶対パスに限り、
 // 起動のたびに片付ける .tmp の中に置かれていたら、消す前に止める(大文字小文字やリンクの違いも同じ場所とみなす)
 function audioFile(): string {
   const input = process.env.E2E_AUDIO_FILE
-  if (!input) return join(TMP, "speech.wav")
+  if (!input) return SPEECH_FILE
   if (!isAbsolute(input)) throw new Error(`E2E_AUDIO_FILE は絶対パスで指定してください(${input})`)
   if (!existsSync(input)) throw new Error(`E2E_AUDIO_FILE が見つかりません(${input})`)
   mkdirSync(TMP, { recursive: true })
@@ -20,7 +34,7 @@ function audioFile(): string {
 }
 
 // アプリ本体(Go)を開発モード + e2e タグでビルドして動かし、ブラウザから Go のバインディング越しに操作する。
-// マイクの代わりに WAV を、mlx-audio のサーバーの代わりに偽サーバーを使うので、マイクやモデルは要らない。
+// マイクの代わりに WAV を、文字起こしのエンジンの代わりに偽サーバーを使うので、マイクやモデルは要らない。
 export default defineConfig({
   testDir: "./e2e",
   timeout: 90_000,
@@ -61,6 +75,15 @@ export default defineConfig({
         LIVE_TRANSCRIBE_AUDIO_FILE: audioFile(),
         LIVE_TRANSCRIBE_AUDIO_SPEED: "4",
         LIVE_TRANSCRIBE_AUDIO_DONE: AUDIO_DONE,
+        // 「取り込む」で選ぶファイル(録音と同じ音声)
+        LIVE_TRANSCRIBE_IMPORT_FILE: audioFile(),
+        ...(real
+          ? {}
+          : {
+              LIVE_TRANSCRIBE_ASR_URL: FAKE_URL,
+              LIVE_TRANSCRIBE_MODELS_DIR: MODELS_DIR,
+              LIVE_TRANSCRIBE_FAKE_DIARIZE: String(FAKE_DIARIZE_SECONDS),
+            }),
       },
     },
   ],

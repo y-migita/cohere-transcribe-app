@@ -1,5 +1,6 @@
-// E2E 用の偽の文字起こしサーバー(mlx-audio の mlx_audio.server の代わり)。
-// 起動時に一時フォルダ(設定・音声・保存先)も用意し、設定の serverUrl をこのサーバーに向けておく。
+// E2E 用の偽の文字起こしサーバー。アプリは e2e タグのビルドで、文字起こしをこのサーバーに送る
+// (LIVE_TRANSCRIBE_ASR_URL。形は OpenAI 互換の /v1/audio/transcriptions)。
+// 起動時に一時フォルダ(設定・モデル・音声・保存先)も用意する。
 import { createHash } from "node:crypto"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
@@ -64,17 +65,19 @@ function fixtureOffset(data) {
 
 function prepare() {
   // 自分で作るものだけを消す(.tmp に置かれたほかのファイル、たとえば入力に使う会議の音声は消さない)
-  for (const name of ["config", "out", "speech.wav", "audio-done"]) {
+  for (const name of ["config", "models", "out", "speech.wav", "audio-done"]) {
     rmSync(join(root, name), { recursive: true, force: true })
   }
   mkdirSync(join(root, "config"), { recursive: true })
   mkdirSync(join(root, "out"), { recursive: true })
+  mkdirSync(join(root, "models"), { recursive: true })
   writeFileSync(join(root, "speech.wav"), fixtureAudio())
   writeFileSync(
     join(root, "config", "settings.json"),
     JSON.stringify({
-      serverUrl: `http://127.0.0.1:${PORT}`,
-      model: "CohereLabs/cohere-transcribe-2.0",
+      model: "cohere-transcribe-2.0-q8",
+      diarize: true,
+      diarizer: "nemotron-3-diarization-q8",
       language: "ja",
       deviceId: "",
       saveDir: join(root, "out"),
@@ -85,7 +88,7 @@ function prepare() {
   )
 }
 
-// readWAV は mlx-audio と同じく音声を読めるか確かめる。16kHz・モノラル・16bit の PCM で、
+// readWAV は送られてきた音声を読めるか確かめる。16kHz・モノラル・16bit の PCM で、
 // 中身がほぼ無音でないこと(読めない音声を送っても E2E が通ってしまわないように)
 function readWAV(bytes) {
   // 識別子はバイト列で比べる(ascii に直すと上位ビットが落ち、壊れた識別子も通ってしまう)
@@ -132,7 +135,7 @@ function readWAV(bytes) {
 const calls = []
 const failedOnce = new Set()
 
-// mlx_audio.server(OpenAI 互換)と同じ形で返す。単語の時刻は segments[].words に入り、エラーは FastAPI の {"detail": ...}
+// OpenAI 互換の形で返す。単語の時刻は segments[].words に入り、エラーは FastAPI の {"detail": ...}
 async function handleTranscription(req, res, body) {
   const form = await new Response(body, { headers: { "content-type": req.headers["content-type"] } }).formData()
   const file = form.get("file")
