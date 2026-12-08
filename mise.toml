@@ -1,0 +1,54 @@
+[tools]
+go = "1.27"
+node = "26"
+uv = "0.13"
+"go:github.com/wailsapp/wails/v2/cmd/wails" = "2.17.1"
+
+[tasks.dev]
+description = "開発モードで起動(ホットリロード)"
+run = "wails dev"
+
+[tasks.build]
+description = "macOS アプリをビルド(build/bin に出力)"
+run = "wails build -clean"
+
+[tasks.test]
+description = "単体テスト(Go とフロントエンド)と型チェック"
+run = [
+  # main.go が frontend/dist を embed するので、ビルド前のクローンでも go test が通るように置いておく
+  # (空のフォルダだけがあっても embed できないので、中身があるかで確かめる)
+  "[ -n \"$(ls -A frontend/dist 2>/dev/null)\" ] || (mkdir -p frontend/dist && touch frontend/dist/.gitkeep)",
+  "go test ./...",
+  "cd frontend && npm run typecheck && npm test",
+]
+
+[tasks.e2e]
+description = "E2E テスト(e2e タグでビルドしたアプリをブラウザから操作。マイクの代わりに WAV、文字起こしサーバーの代わりに偽サーバーを使う)"
+# 本物のサーバー向けの変数が残っていても、偽サーバーで流す
+run = "cd frontend && env -u LOCAL_ASR_URL -u E2E_AUDIO_FILE npx playwright test"
+
+[tasks.test-mic]
+description = "マイクから 2 秒録れるか確認(マイク許可のダイアログが出ます)"
+run = "MIC_TEST=1 go test -count=1 -run TestCaptureTwoSeconds -v ./internal/mic"
+
+[tasks.local-server]
+description = "文字起こしサーバー(mlx-audio)を 127.0.0.1:8000 で起動"
+run = 'uvx --python 3.12 --from "mlx-audio[server]>=0.6.10" mlx_audio.server --host 127.0.0.1 --port 8000'
+
+[tasks.e2e-local]
+description = "本物のローカルサーバーにアプリ全体をつなぐ E2E(LOCAL_ASR_URL と E2E_AUDIO_FILE が必要)"
+run = """
+test -n "$LOCAL_ASR_URL" && test -n "$E2E_AUDIO_FILE" || { echo "LOCAL_ASR_URL と E2E_AUDIO_FILE を設定してください" >&2; exit 1; }
+test -f "$E2E_AUDIO_FILE" || { echo "E2E_AUDIO_FILE が見つかりません: $E2E_AUDIO_FILE" >&2; exit 1; }
+# アプリは別のフォルダから起動するので、相対パスは今いる場所から絶対パスに直して渡す
+E2E_AUDIO_FILE="$(cd "$(dirname "$E2E_AUDIO_FILE")" && pwd)/$(basename "$E2E_AUDIO_FILE")"
+export E2E_AUDIO_FILE
+cd frontend && npx playwright test e2e/real-local.spec.ts
+"""
+
+[tasks.test-local]
+description = "起動中の文字起こしサーバーに音声ファイルを送る(LOCAL_ASR_URL と TRANSCRIBE_TEST_AUDIO が必要)"
+run = """
+test -n "$LOCAL_ASR_URL" && test -n "$TRANSCRIBE_TEST_AUDIO" || { echo "LOCAL_ASR_URL と TRANSCRIBE_TEST_AUDIO を設定してください" >&2; exit 1; }
+go test -count=1 -run TestRealLocalServer -v ./internal/asr
+"""
