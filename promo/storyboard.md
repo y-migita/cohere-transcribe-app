@@ -6,8 +6,8 @@
 
 画面中央で波形が動き、その下に 2 行で文字が出ます。
 
-- 会議の声を、
-- その場で文字に。(「文字」だけ赤)
+- 会議の会話を、
+- この Mac で文字に。(「文字」だけ赤)
 
 ## 4〜8 秒: ローカルで動くこと
 
@@ -57,7 +57,7 @@
 
 - ロゴ(赤いアイコンに白い波形)
 - Live Transcribe
-- 会議の声を、その場で文字に。
+- 会議の会話を、この Mac で文字に。
 - github.com/y-migita/cohere-transcribe-app
 - MIT License ・ macOS(Apple Silicon)
 
@@ -65,6 +65,6 @@
 
 - バッジ: macOS ・ ローカル完結
 - タイトル: Live Transcribe
-- キャッチコピー: 会議の声を、その場で文字に。
+- キャッチコピー: 会議の会話を、この Mac で文字に。
 - 補足: Cohere Transcribe 2 × mlx-audio ・ MIT License
 - 右側に傾けたアプリ画面(promo/shots/03-transcribed.png)
