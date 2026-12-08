@@ -119,8 +119,8 @@
 
   <!-- 2 -->
   <section class="scene center" id="s2">
-    <div class="h1"><span class="line" id="s2a">クラウドに、送らない。</span></div>
-    <div class="sub"><span class="line" id="s2b">音声はこの Mac の中だけで文字起こし</span></div>
+    <div class="h1"><span class="line" id="s2a">クラウドに送らない。</span></div>
+    <div class="sub"><span class="line" id="s2b">文字起こしは、この Mac の中だけで。</span></div>
     <div class="flow" id="s2flow">
       <div class="node"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
       <div class="link"><b id="pulse1"></b></div>
@@ -128,12 +128,12 @@
       <div class="link" style="opacity:.35"></div>
       <div class="node cloud"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/></svg></div>
     </div>
-    <div class="pill" id="s2pill"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ff8a8e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>送り先は <code>127.0.0.1</code> だけ</div>
+    <div class="pill" id="s2pill"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ff8a8e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>送信先は <code>127.0.0.1</code> だけ</div>
   </section>
 
   <!-- 3 -->
   <section class="scene" id="s3">
-    <div id="caption"><span id="c1">話した端から、<span class="red">文字</span>になる。</span><span id="c2">失敗しても、あとで<span class="red">再送</span>。</span></div>
+    <div id="caption"><span id="c1">話したそばから、<span class="red">文字</span>になる。</span><span id="c2">失敗しても、その場で<span class="red">再送</span>。</span></div>
     <div id="persp">
       <div id="win">
         <div class="titlebar"><div class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><div class="title">Live Transcribe</div></div>
@@ -161,18 +161,18 @@
 
   <!-- 4 -->
   <section class="scene center" id="s4">
-    <div class="h2"><span class="line" id="s4a">残すところまで、<span class="red">ぜんぶ</span>。</span></div>
+    <div class="h2"><span class="line" id="s4a">記録に残すまで、<span class="red">自動</span>で。</span></div>
     <div class="cards">
       <div class="card" id="k1"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div><h3>Markdown に<br>自動保存</h3><p>確定するたびに .md へ</p></div>
       <div class="card" id="k2"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></div><h3>SRT / テキストに<br>書き出し</h3><p>字幕にも、メモにも</p></div>
-      <div class="card" id="k3"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>手で直しても<br>上書きしない</h3><p>続きは _続き.md へ</p></div>
+      <div class="card" id="k3"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>編集しても<br>上書きしない</h3><p>続きは _続き.md へ</p></div>
     </div>
   </section>
 
   <!-- 5 -->
   <section class="scene center" id="s5">
     <div class="h2 latin"><span class="line" id="s5a">Cohere Transcribe 2<span class="x">×</span>mlx-audio</span></div>
-    <div class="sub"><span class="line" id="s5b">Apple Silicon で、ローカル実行。API キーは要りません。</span></div>
+    <div class="sub"><span class="line" id="s5b">Apple Silicon でローカル実行。API キー不要。</span></div>
     <div class="chips">
       <div class="chip latin" id="m1">Transcribe 2<small>4.3GB</small></div>
       <div class="chip latin" id="m2">8bit<small>2.6GB</small></div>
