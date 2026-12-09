@@ -178,6 +178,14 @@ func newHarness(t *testing.T) *harness {
 			}
 			return os.WriteFile(out, b, 0o600)
 		},
+		// 保存する音声は、変換せずに WAV のまま写す
+		encodeAudio: func(_ context.Context, in, out string) error {
+			b, err := os.ReadFile(in)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(out, b, 0o600)
+		},
 		newFileSource: func(path string, onEnd func()) live.Source { return &filesource.Paced{Path: path, OnEnd: onEnd} },
 		openAudioFile: func(context.Context) (string, error) { return "", nil },
 		quitAfter:     time.Hour,

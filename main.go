@@ -22,6 +22,8 @@ func main() {
 		MinHeight: 520,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
+			// 埋め込みにないパスは App に回す(録音の音声を返す)
+			Handler: audioServer{app},
 		},
 		BackgroundColour: &options.RGBA{R: 250, G: 250, B: 250, A: 1},
 		OnStartup:        app.startup,

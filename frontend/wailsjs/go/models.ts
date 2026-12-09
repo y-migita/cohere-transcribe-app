@@ -172,6 +172,8 @@ export namespace main {
 	    errorId: number;
 	    imported: number;
 	    speakers: number;
+	    audio: string;
+	    editable: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Status(source);
@@ -191,6 +193,8 @@ export namespace main {
 	        this.errorId = source["errorId"];
 	        this.imported = source["imported"];
 	        this.speakers = source["speakers"];
+	        this.audio = source["audio"];
+	        this.editable = source["editable"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

@@ -49,6 +49,8 @@ type platform struct {
 	installed func(s *models.Store, e models.Entry) bool
 	// convertAudio は音声ファイルを 16kHz モノラルの WAV に変換します
 	convertAudio func(ctx context.Context, in, out string) error
+	// encodeAudio は録音の WAV を、保存する m4a に変換します
+	encodeAudio func(ctx context.Context, in, out string) error
 	// newFileSource は変換した WAV を、文字起こしが追いつくのを待ちながら流す入力です
 	newFileSource func(path string, onEnd func()) live.Source
 	// openAudioFile は取り込む音声ファイルを選ぶダイアログです
@@ -89,6 +91,7 @@ func defaultPlatform() platform {
 		newModels:      native.store,
 		installed:      func(s *models.Store, e models.Entry) bool { return s.Installed(e) },
 		convertAudio:   convertAudio,
+		encodeAudio:    encodeAudio,
 		newFileSource:  func(path string, onEnd func()) live.Source { return &filesource.Paced{Path: path, OnEnd: onEnd} },
 		openAudioFile:  openAudioFile,
 		quitAfter:      2 * time.Minute,
@@ -131,9 +134,16 @@ type recording struct {
 	leaveWarned    bool   // 手放す前(閉じる・次の録音)の注意を出した。同じ状態でもう一度操作したら通す
 	warnedAt       int    // 注意を出したときの changes。そのあと本文が変わったら、もう一度確かめる
 	dropWarned     bool   // 入力の取りこぼしを知らせた
-	// 話者分離。tap に録音全体を書いておき、文字起こしが終わったら diarizer のモデルで分ける
+	// 録音全体。tap に書いておき、文字起こしが終わったら音声を保存して、diarizer のモデルで話者を分ける
+	// (diarizer が空なら分けない)
 	tap         *pcmTap
 	diarizer    string
+	// base は作ったときの議事録のファイル(続きのファイルに移っても、音声の名前はこれに合わせる)
+	base string
+	// audio は保存した音声のファイル、audioDone は保存を試し終えた(a.mu で守る)。audioMu は保存を 1 つにする
+	audio     string
+	audioDone bool
+	audioMu   sync.Mutex
 	diarizing   bool               // 話者を分けている(a.mu で守る)
 	diarizeDone bool               // 分け終えた(失敗を含む)。もう一度は分けない
 	cancelDiar  context.CancelFunc // 話者分離を打ち切る(閉じるときの期限)
@@ -459,7 +469,11 @@ func (a *App) shutdown(context.Context) {
 	rec.session.Cancel()
 	rec.session.FailPending(abortReason)
 	if rec.tap != nil {
-		rec.tap.discard() // 録音全体の一時ファイルは残さない
+		// まだなら音声を保存してから(上限まで待つ)、録音全体の一時ファイルを消す
+		if err := a.within(func() error { return a.saveAudio(rec) }); err != nil {
+			a.p.logf(a.ctx, "録音の音声を保存できませんでした: %v", err)
+		}
+		rec.tap.discard()
 	}
 	if err := a.within(func() error { return a.saveIfDirty(rec) }); err != nil {
 		var alt string
@@ -581,6 +595,10 @@ type Status struct {
 	Imported float64 `json:"imported"`
 	// Speakers は分けた話者の人数(まだ分けていなければ 0)
 	Speakers int `json:"speakers"`
+	// Audio は保存した録音の音声のファイル(まだなら空)。画面は audioPath?rec= から読む
+	Audio string `json:"audio"`
+	// Editable は区間を直せるか(録音・文字起こし・話者分離を終えた)
+	Editable bool `json:"editable"`
 }
 
 // SegmentEvent は区間の知らせです。どの録音の区間かを付けて送ります。
@@ -600,6 +618,8 @@ func (a *App) statusLocked() Status {
 		st.Segments = a.cur.session.Segments()
 		st.Imported = a.cur.imported
 		st.Speakers = a.cur.session.Speakers()
+		st.Audio = a.cur.audio
+		st.Editable = a.editableLocked(a.cur)
 	}
 	return st
 }
@@ -737,20 +757,21 @@ func (a *App) begin(title string, discardFailed int, prepare func(ctx context.Co
 
 	// 手元の GPU を取り合わないように 1 区間ずつ送る
 	cfg := live.Config{Model: s.Model, Language: s.Language, Segmenter: segCfg, Workers: 1}
-	rec := &recording{id: id, title: title, file: file, written: initial, imported: in.imported} // 作ったときの本文も、書いた本文として覚える
+	rec := &recording{id: id, title: title, file: file, base: file, written: initial, imported: in.imported} // 作ったときの本文も、書いた本文として覚える
 	var diarNote string
-	if s.Diarize {
+	// 録音全体を一時ファイルに書いておき、終わったら音声を保存して話者を分ける
+	if tap, err := newPCMTap(); err == nil {
+		rec.tap = tap
+		cfg.Tap = tap.write
+		cleanups = append(cleanups, func() { tap.discard() })
+	} else {
+		a.p.logf(a.ctx, "録音の一時ファイルを作れません: %v", err)
+		diarNote = "一時ファイルを作れないため、この録音では音声を保存せず、話者も分けません"
+	}
+	if s.Diarize && rec.tap != nil {
 		e, _ := models.Find(s.Diarizer)
 		if a.models != nil && a.p.installed(a.models, e) {
-			// 録音全体を一時ファイルに書いておき、終わったら話者を分ける
-			if tap, err := newPCMTap(); err == nil {
-				rec.tap, rec.diarizer = tap, s.Diarizer
-				cfg.Tap = tap.write
-				cleanups = append(cleanups, func() { tap.discard() })
-			} else {
-				a.p.logf(a.ctx, "話者分離用の一時ファイルを作れません: %v", err)
-				diarNote = "一時ファイルを作れないため、この録音では話者を分けません"
-			}
+			rec.diarizer = s.Diarizer
 		} else {
 			diarNote = fmt.Sprintf("話者分離のモデル(%s)がまだないため、この録音では話者を分けません。設定からダウンロードできます", e.Name)
 		}
@@ -900,7 +921,7 @@ func (a *App) onState(rec *recording, st live.State, backlog int, err error) {
 		return
 	}
 	eff := st
-	if a.retrying == 0 && rec.session.Idle() && rec.diarizing {
+	if a.retrying == 0 && rec.session.Idle() && rec.diarizing && rec.diarizer != "" {
 		eff = stateSpeakers
 	} else if a.retrying == 0 && rec.session.Idle() {
 		// セッションが終わっていれば、遅れて届いた「録音中」などの知らせでも「停止中」にする
