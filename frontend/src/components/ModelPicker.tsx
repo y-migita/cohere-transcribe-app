@@ -79,7 +79,8 @@ function ModelRow({
         <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5">
           <span className="text-sm font-medium">{m.name}</span>
           <span className="text-xs text-muted-fg">
-            {m.description} ・ {formatBytes(m.size)} ・{" "}
+            {/* 中黒の前後に空白を入れず、ライセンス名は途中で折り返さない(1 行に収まりやすくする) */}
+            {m.description}・{formatBytes(m.size)}・
             <a
               href={m.licenseUrl}
               onClick={(e) => {
@@ -87,7 +88,7 @@ function ModelRow({
                 e.preventDefault()
                 BrowserOpenURL(m.licenseUrl)
               }}
-              className="underline underline-offset-2 hover:text-fg"
+              className="whitespace-nowrap underline underline-offset-2 hover:text-fg"
             >
               {m.license}
             </a>
