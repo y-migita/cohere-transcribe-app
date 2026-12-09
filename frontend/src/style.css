@@ -41,10 +41,10 @@ body {
   user-select: text;
 }
 
-/* 録音ボタン */
+/* 録音ボタン。ダークの --rec は明るい赤で白い文字が読みにくいので、ボタンは濃い赤のままにする */
 [data-slot="button"][data-variant="record"] {
-  background: var(--rec);
-  border-color: var(--rec);
+  background: #dc2626;
+  border-color: #dc2626;
   color: white;
   &:hover {
     filter: brightness(1.08);

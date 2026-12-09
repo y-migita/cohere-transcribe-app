@@ -6,6 +6,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
 )
 
 //go:embed all:frontend/dist
@@ -25,10 +26,14 @@ func main() {
 			// 埋め込みにないパスは App に回す(録音の音声を返す)
 			Handler: audioServer{app},
 		},
-		BackgroundColour: &options.RGBA{R: 250, G: 250, B: 250, A: 1},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
-		OnBeforeClose:    app.beforeClose,
+		// WebView 自体は透明にして、画面が描かれるまではウィンドウの背景色を見せる。
+		// WebView の既定の白が出ないので、ダークのとき起動直後に白くちらつかない
+		BackgroundColour: windowBackground(systemIsDark()),
+		// DisableZoom は mac.Options を渡す前と同じ(緑のボタンは押せない)にするため
+		Mac:           &mac.Options{WebviewIsTransparent: true, DisableZoom: true},
+		OnStartup:     app.startup,
+		OnShutdown:    app.shutdown,
+		OnBeforeClose: app.beforeClose,
 		Bind: []interface{}{
 			app,
 		},
