@@ -136,14 +136,14 @@ type recording struct {
 	dropWarned     bool   // 入力の取りこぼしを知らせた
 	// 録音全体。tap に書いておき、文字起こしが終わったら音声を保存して、diarizer のモデルで話者を分ける
 	// (diarizer が空なら分けない)
-	tap         *pcmTap
-	diarizer    string
+	tap      *pcmTap
+	diarizer string
 	// base は作ったときの議事録のファイル(続きのファイルに移っても、音声の名前はこれに合わせる)
 	base string
 	// audio は保存した音声のファイル、audioDone は保存を試し終えた(a.mu で守る)。audioMu は保存を 1 つにする
-	audio     string
-	audioDone bool
-	audioMu   sync.Mutex
+	audio       string
+	audioDone   bool
+	audioMu     sync.Mutex
 	diarizing   bool               // 話者を分けている(a.mu で守る)
 	diarizeDone bool               // 分け終えた(失敗を含む)。もう一度は分けない
 	cancelDiar  context.CancelFunc // 話者分離を打ち切る(閉じるときの期限)
