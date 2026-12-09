@@ -156,6 +156,26 @@ test("録音→区切って送信→失敗の再実行→停止→自動保存�
   await expect.poll(readMd, { timeout: 5_000 }).not.toContain("文字起こしに失敗")
   const md = readMd()
   expectMarkdown(md, "E2E定例", wanted.map((t, i) => [speakers[i], t]))
+
+  // 録音の音声は議事録の隣に m4a で保存し、アセットサーバーから画面に渡して再生できる
+  const m4a = files[0].replace(/\.md$/, ".m4a")
+  await expect.poll(() => readdirSync(OUT_DIR).includes(m4a), { timeout: 10_000 }).toBe(true)
+  const player = page.getByRole("region", { name: "音声の再生" })
+  await expect(player.getByRole("button", { name: "再生" })).toBeEnabled({ timeout: 10_000 })
+  const served = await page.evaluate(async (rec) => {
+    const r = await fetch(`/recording-audio?rec=${rec}`)
+    return { status: r.status, type: r.headers.get("content-type"), bytes: (await r.arrayBuffer()).byteLength }
+  }, status.rec)
+  expect(served).toEqual({ status: 200, type: "audio/mp4", bytes: readFileSync(join(OUT_DIR, m4a)).length })
+
+  // 区間を直すと、自動保存の Markdown に反映する
+  await transcript.getByRole("listitem").filter({ hasText: "E2E 発話 1" }).hover()
+  await transcript.getByRole("button", { name: /の区間を編集$/ }).nth(1).click()
+  const text = transcript.getByRole("textbox", { name: "1 件目の文" })
+  await text.fill("E2E で直した文")
+  await transcript.getByRole("button", { name: "保存" }).click()
+  await expect(transcript.getByText("E2E で直した文")).toBeVisible()
+  await expect.poll(readMd, { timeout: 5_000 }).toContain("E2E で直した文")
 })
 
 test("音声ファイルを取り込むと、最後まで文字起こしして止まり、話者を分けて保存する", async ({ page }) => {
