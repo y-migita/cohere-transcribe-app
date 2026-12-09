@@ -29,10 +29,10 @@ export function installWailsMock() {
     licenseUrl: "https://huggingface.co", installed: kind === "transcribe" && !id.includes("nano"), downloading: false, done: 0,
   })
   const models = [
-    entry("cohere-transcribe-2.0-q8", "transcribe", "Cohere Transcribe 2", "精度を優先。日本語を含む 14 言語", 2352361856, "Apache-2.0"),
-    entry("cohere-transcribe-2.0-nano-q8", "transcribe", "Cohere Transcribe 2 nano", "軽くて速い。メモリの少ない Mac 向け", 527797280, "Apache-2.0"),
-    entry("nemotron-3-diarization-q8", "diarize", "Nemotron 3 Diarization", "最大 8 人まで分けられる", 108664384, "OpenMDW-1.1"),
-    entry("sortformer-4spk-v2.1-q8", "diarize", "Streaming Sortformer v2.1", "最大 4 人まで。少人数の会議向け", 139310336, "NVIDIA Open Model License"),
+    entry("cohere-transcribe-2.0-q8", "transcribe", "Cohere Transcribe 2", "精度重視。日本語を含む 14 言語", 2352361856, "Apache-2.0"),
+    entry("cohere-transcribe-2.0-nano-q8", "transcribe", "Cohere Transcribe 2 nano", "軽量・高速。メモリの少ない Mac 向け", 527797280, "Apache-2.0"),
+    entry("nemotron-3-diarization-q8", "diarize", "Nemotron 3 Diarization", "最大 8 人まで対応", 108664384, "OpenMDW-1.1"),
+    entry("sortformer-4spk-v2.1-q8", "diarize", "Streaming Sortformer v2.1", "最大 4 人まで対応。少人数の会議向け", 139310336, "NVIDIA Open Model License"),
   ]
   for (const m of models) if (m.installed) m.done = m.size
   const downloads = new Map<string, number>()

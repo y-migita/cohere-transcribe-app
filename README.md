@@ -85,13 +85,13 @@ mise run e2e           # E2E テスト
 | モデル | 用途 | サイズ | ライセンス | |
 | --- | --- | --- | --- | --- |
 | Cohere Transcribe 2 | 文字起こし | 2.4 GB | Apache-2.0 | 2B。デフォルト |
-| Cohere Transcribe 2 nano | 文字起こし | 530 MB | Apache-2.0 | 450M。軽くて速い |
+| Cohere Transcribe 2 nano | 文字起こし | 530 MB | Apache-2.0 | 450M。軽量・高速 |
 | Nemotron 3 Diarization | 話者分離 | 110 MB | OpenMDW-1.1 | 最大 8 人。デフォルト |
 | Streaming Sortformer v2.1 | 話者分離 | 140 MB | NVIDIA Open Model License | 最大 4 人 |
 
 - モデルは Hugging Face から、コミットを固定した URL でダウンロードし、SHA-256 が一致したものだけを使います。ダウンロード先は `~/Library/Application Support/LiveTranscribe/models` です。途中で止めても、次は続きからダウンロードします
 - アプリがネットにつなぐのは、このモデルのダウンロード(`huggingface.co` と、そこからリダイレクトされる `*.hf.co` に HTTPS で)だけです。音声や文字起こしは送りません
-- 話したとおりそのまま書き起こします。「えー」などのフィラーや言い直しも残ります
+- 話したとおりそのまま文字起こしします。「えー」などのフィラーや言い直しも残ります
 - 録音中や文字起こしの途中は、モデルを削除できません
 
 ### オンライン会議の相手の声も録るには

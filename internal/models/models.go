@@ -64,7 +64,7 @@ var Catalog = []Entry{
 	{
 		ID: Transcribe2, Kind: KindTranscribe,
 		Name:        "Cohere Transcribe 2",
-		Description: "精度を優先。日本語を含む 14 言語",
+		Description: "精度重視。日本語を含む 14 言語",
 		Repo:        "handy-computer/cohere-transcribe-2.0-gguf",
 		Revision:    "c5ee570b152bafdede71a08da15a10526d889209",
 		File:        "cohere-transcribe-2.0-Q8_0.gguf",
@@ -76,7 +76,7 @@ var Catalog = []Entry{
 	{
 		ID: Transcribe2Nano, Kind: KindTranscribe,
 		Name:        "Cohere Transcribe 2 nano",
-		Description: "軽くて速い。メモリの少ない Mac 向け",
+		Description: "軽量・高速。メモリの少ない Mac 向け",
 		Repo:        "handy-computer/cohere-transcribe-2.0-nano-gguf",
 		Revision:    "e964315c3683c5c767418452ccce0819f455ac11",
 		File:        "cohere-transcribe-2.0-nano-Q8_0.gguf",
@@ -88,7 +88,7 @@ var Catalog = []Entry{
 	{
 		ID: Nemotron3Diar, Kind: KindDiarize,
 		Name:        "Nemotron 3 Diarization",
-		Description: "最大 8 人まで分けられる",
+		Description: "最大 8 人まで対応",
 		Repo:        "handy-computer/Nemotron-3-Diarization-gguf",
 		Revision:    "dfb4385f5adcd8a108821404b787dbf3835b4590",
 		File:        "Nemotron-3-Diarization-Q8_0.gguf",
@@ -101,7 +101,7 @@ var Catalog = []Entry{
 	{
 		ID: Sortformer4, Kind: KindDiarize,
 		Name:        "Streaming Sortformer v2.1",
-		Description: "最大 4 人まで。少人数の会議向け",
+		Description: "最大 4 人まで対応。少人数の会議向け",
 		Repo:        "handy-computer/diar_streaming_sortformer_4spk-v2.1-gguf",
 		Revision:    "60ebab3ef7cae9869be0abcde13360347e96ba03",
 		File:        "diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf",

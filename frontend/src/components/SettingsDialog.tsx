@@ -106,7 +106,7 @@ export function SettingsDialog(props: Props) {
           <DialogDescription>
             {locked
               ? "録音中の変更は、次の録音から反映されます。"
-              : "文字起こしも話者分離もこの Mac の中で行い、音声は外に出ません。ネットにつなぐのはモデルのダウンロード(Hugging Face)だけです。"}
+              : "文字起こしと話者分離はこの Mac 内で完結し、音声は外部に送信されません。通信はモデルのダウンロード時のみ行います。"}
           </DialogDescription>
         </div>
 
@@ -139,7 +139,7 @@ export function SettingsDialog(props: Props) {
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-fg">いつも話したとおりに書き起こします。</p>
+            <p className="text-xs text-muted-fg">話したとおりにそのまま文字起こしします。</p>
           </div>
 
           <hr className="border-0 border-t border-line" />
@@ -149,7 +149,7 @@ export function SettingsDialog(props: Props) {
               <span className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium">話者を分ける</span>
                 <span className="text-xs text-muted-fg">
-                  録音を止めたあと、録音全体を見て「話者1」「話者2」…と書き分けます。
+                  録音終了後、全体をもとに「話者1」「話者2」…と自動で振り分けます。
                 </span>
               </span>
               <Switch
