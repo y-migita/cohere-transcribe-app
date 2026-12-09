@@ -20,7 +20,7 @@ import {
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { CopyIcon, DownloadIcon, FileAudioIcon, FolderOpenIcon, MicIcon, SettingsIcon, SquareIcon } from "lucide-react"
-import { CopyTranscript, Export, GetSettings, RevealFile } from "../wailsjs/go/main/App"
+import { CopyTranscript, EditSegment, Export, GetSettings, RevealFile } from "../wailsjs/go/main/App"
 import type { main } from "../wailsjs/go/models"
 import { LevelMeter } from "./components/LevelMeter"
 import { ModelBanner } from "./components/ModelBanner"
@@ -186,6 +186,13 @@ export function App() {
         recording={recording}
         speaking={live.level.Speaking}
         playback={player.ready ? { time: player.time, active: player.playing || player.time > 0, seek: (t) => player.seek(t, true) } : undefined}
+        onEdit={
+          live.editable
+            ? async (seq, edit) => {
+                await EditSegment(seq, edit)
+              }
+            : undefined
+        }
       />
 
       {live.audioUrl && <PlayerBar player={player} />}

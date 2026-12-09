@@ -3,7 +3,15 @@ type Listener = (...args: unknown[]) => void
 
 export function installWailsMock() {
   const listeners = new Map<string, Set<Listener>>()
-  const emit = (name: string, data: unknown) => listeners.get(name)?.forEach((cb) => cb(data))
+  // 区間は直せるように覚えておく
+  const segs = new Map<number, Record<string, unknown>>()
+  const emit = (name: string, data: unknown) => {
+    if (name === "live:segment") {
+      const seg = data as { seq: number }
+      segs.set(seg.seq, seg)
+    }
+    listeners.get(name)?.forEach((cb) => cb(data))
+  }
 
   let settings = {
     model: "cohere-transcribe-2.0-q8",
@@ -113,6 +121,21 @@ export function installWailsMock() {
       emit("live:state", { state: "idle", backlog: 0, file: "", title: "", startedAt: "", error: "", rec, audio: "mock.m4a", editable: true })
     },
     Retry: async () => {},
+    EditSegment: async (seq: number, e: { start: number; end: number; text: string; utterances: { text: string }[] }) => {
+      const prev = segs.get(seq)
+      if (!prev) throw new Error(`区間 ${seq} は直せません`)
+      const split = !!(prev.utterances as unknown[] | undefined)?.length
+      const next = {
+        ...prev,
+        start: e.start,
+        end: e.end,
+        text: split ? e.utterances.map((u) => u.text).join("") : e.text,
+        utterances: split ? e.utterances : prev.utterances,
+        rev: ((prev.rev as number) ?? 0) + 1,
+      }
+      emit("live:segment", next)
+      return next
+    },
     CopyTranscript: async () => {},
     Export: async () => "",
     RevealFile: async () => {},

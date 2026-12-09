@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { errorMessage, formatClock, formatDuration } from "./format"
+import { errorMessage, formatClock, formatDuration, formatTimecode, parseTimecode } from "./format"
 
 describe("formatDuration", () => {
   test.each([
@@ -22,4 +22,27 @@ test("formatClock は 24 時間表記の時刻にする", () => {
 test("errorMessage は Go から来た文字列のエラーもそのまま返す", () => {
   expect(errorMessage(new Error("boom"))).toBe("boom")
   expect(errorMessage("API キーが設定されていません")).toBe("API キーが設定されていません")
+})
+
+describe("formatTimecode と parseTimecode", () => {
+  test.each([
+    [0, "0:00.0"],
+    [62.5, "1:02.5"],
+    [59.96, "1:00.0"],
+    [3725.43, "1:02:05.4"],
+  ])("%s 秒 → %s", (sec, want) => {
+    expect(formatTimecode(sec)).toBe(want)
+    expect(parseTimecode(want)).toBeCloseTo(Math.round(sec * 10) / 10)
+  })
+  test.each([
+    ["62.5", 62.5],
+    ["1:02,25", 62.25],
+    [" 0:05 ", 5],
+    ["1:02:05", 3725],
+  ])("%s → %s 秒", (text, want) => {
+    expect(parseTimecode(text)).toBe(want)
+  })
+  test.each(["", "abc", "1:60", "1.5:00", "-1", "1:2:3:4", "1:"])("%s は読めない", (text) => {
+    expect(parseTimecode(text)).toBeNull()
+  })
 })

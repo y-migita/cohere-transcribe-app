@@ -1,4 +1,5 @@
 import { useState } from "react"
+import type { live } from "../../wailsjs/go/models"
 import { Button } from "@ui-sdk/react/button"
 import {
   createScrollAreaController,
@@ -10,10 +11,11 @@ import {
   ScrollAreaViewport,
 } from "@ui-sdk/react/scroll-area"
 import { toast } from "@ui-sdk/react/toast"
-import { AlertTriangleIcon, ArrowDownToLineIcon, ArrowUpToLineIcon, MicIcon, RotateCwIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowDownToLineIcon, ArrowUpToLineIcon, MicIcon, PencilIcon, RotateCwIcon } from "lucide-react"
 import { Retry } from "../../wailsjs/go/main/App"
 import type { Segment } from "../hooks/useLive"
 import { errorMessage, formatClock } from "../lib/format"
+import { SegmentEditor } from "./SegmentEditor"
 
 // Playback は音声を再生できるときに渡す。time は再生位置(秒)、active は再生を始めたか、seek はそこから再生する
 export type Playback = { time: number; active: boolean; seek: (t: number) => void }
@@ -23,9 +25,13 @@ type Props = {
   recording: boolean
   speaking: boolean
   playback?: Playback
+  // onEdit は区間を直す。渡したときだけ(録音や文字起こしを終えたあと)、各区間に編集ボタンを出す
+  onEdit?: (seq: number, edit: live.SegmentEdit) => Promise<void>
 }
 
-export function TranscriptView({ segments, recording, speaking, playback }: Props) {
+export function TranscriptView({ segments, recording, speaking, playback, onEdit }: Props) {
+  // 一度に直せるのは 1 区間
+  const [editing, setEditing] = useState<number | null>(null)
   const visible = segments.filter((s) => s.status !== "done" || s.text.trim() !== "")
   const [scroller] = useState(createScrollAreaController)
 
@@ -36,7 +42,15 @@ export function TranscriptView({ segments, recording, speaking, playback }: Prop
           <ol className="selectable mx-auto flex max-w-3xl flex-col gap-1 px-6 py-6">
             {visible.length === 0 && <EmptyState recording={recording} />}
             {visible.map((s) => (
-              <SegmentRow key={s.seq} segment={s} playback={playback} />
+              <SegmentRow
+                key={s.seq}
+                segment={s}
+                playback={playback}
+                editing={!!onEdit && editing === s.seq}
+                onStartEdit={onEdit ? () => setEditing(s.seq) : undefined}
+                onEndEdit={() => setEditing(null)}
+                onEdit={onEdit}
+              />
             ))}
             {recording && (
               <li className="flex items-center gap-3 py-2 pl-[5.5rem] text-sm text-muted-fg">
@@ -79,13 +93,40 @@ function seekUnlessSelecting(p: Playback | undefined, t: number) {
 
 const PLAYING = "bg-[color-mix(in_srgb,var(--ui-primary)_8%,transparent)] rounded"
 
-function SegmentRow({ segment: s, playback }: { segment: Segment; playback?: Playback }) {
+type RowProps = {
+  segment: Segment
+  playback?: Playback
+  editing: boolean
+  onStartEdit?: () => void
+  onEndEdit: () => void
+  onEdit?: (seq: number, edit: live.SegmentEdit) => Promise<void>
+}
+
+function SegmentRow({ segment: s, playback, editing, onStartEdit, onEndEdit, onEdit }: RowProps) {
   const clock = formatClock(String(s.wallTime))
   const done = s.status === "done"
-  const canSeek = !!playback && done
+  const canSeek = !!playback && done && !editing
   const lineClass = `text-[15px] leading-relaxed ${canSeek ? "cursor-pointer" : ""}`
+  if (editing && onEdit) {
+    return (
+      <li className="grid grid-cols-[4.5rem_1fr] gap-4 rounded-lg bg-muted/60 px-2 py-3">
+        <time className="pt-2 font-mono text-xs tabular-nums text-muted-fg" dateTime={String(s.wallTime)}>
+          {clock}
+        </time>
+        <SegmentEditor
+          segment={s}
+          now={playback?.time}
+          onCancel={onEndEdit}
+          onSave={async (edit) => {
+            await onEdit(s.seq, edit)
+            onEndEdit()
+          }}
+        />
+      </li>
+    )
+  }
   return (
-    <li className="group grid grid-cols-[4.5rem_1fr] gap-4 rounded-lg px-2 py-2 hover:bg-muted/60">
+    <li className="group grid grid-cols-[4.5rem_1fr_auto] gap-4 rounded-lg px-2 py-2 hover:bg-muted/60">
       {canSeek ? (
         <button
           type="button"
@@ -147,6 +188,18 @@ function SegmentRow({ segment: s, playback }: { segment: Segment; playback?: Pla
             再実行
           </Button>
         </div>
+      )}
+      {done && onStartEdit ? (
+        <Button
+          aria-label={`${clock} の区間を編集`}
+          title="編集"
+          className="self-start opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          onClick={onStartEdit}
+        >
+          <PencilIcon aria-hidden="true" />
+        </Button>
+      ) : (
+        <span />
       )}
     </li>
   )

@@ -60,6 +60,7 @@ export const app = {
   Start: vi.fn(),
   Stop: vi.fn(),
   Retry: vi.fn(),
+  EditSegment: vi.fn(),
   CopyTranscript: vi.fn(),
   Export: vi.fn(),
   RevealFile: vi.fn(),
@@ -103,6 +104,7 @@ export function resetWails() {
   }))
   app.Stop.mockResolvedValue(undefined)
   app.Retry.mockResolvedValue(undefined)
+  app.EditSegment.mockResolvedValue(undefined)
   app.CopyTranscript.mockResolvedValue(undefined)
   app.Export.mockResolvedValue("")
   app.RevealFile.mockResolvedValue(undefined)

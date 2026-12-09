@@ -82,3 +82,92 @@ test("一番上へ・一番下へのボタンで端までスクロールする",
   expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }))
   expect(screen.getByRole("button", { name: "一番下へ", hidden: true })).toBeTruthy()
 })
+
+test("終わった区間の文と時刻を直して保存する", async () => {
+  const user = userEvent.setup()
+  const onEdit = vi.fn(async () => {})
+  render(<TranscriptView segments={[seg(0), seg(1)]} recording={false} speaking={false} onEdit={onEdit} />)
+  await user.click(screen.getAllByRole("button", { name: /の区間を編集$/ })[1])
+  const text = screen.getByRole("textbox", { name: "文" })
+  await user.clear(text)
+  await user.type(text, "直した文")
+  const start = screen.getByRole("textbox", { name: "開始" })
+  await user.clear(start)
+  await user.type(start, "0:11.5")
+  await user.click(screen.getByRole("button", { name: "保存" }))
+  expect(onEdit).toHaveBeenCalledWith(1, { start: 11.5, end: 20, text: "直した文", utterances: [] })
+  expect(screen.queryByRole("textbox", { name: "文" })).toBeNull()
+})
+
+test("話者を分けた区間は、発言ごとに話者と時刻を直せる", async () => {
+  const user = userEvent.setup()
+  const onEdit = vi.fn(async () => {})
+  render(
+    <TranscriptView
+      segments={[
+        seg(0, {
+          text: "おはようございます。よろしくお願いします。",
+          utterances: [
+            { speaker: 1, start: 0, end: 4, text: "おはようございます。" },
+            { speaker: 2, start: 4, end: 9, text: "よろしくお願いします。" },
+          ],
+        }),
+      ]}
+      recording={false}
+      speaking={false}
+      onEdit={onEdit}
+    />
+  )
+  await user.click(screen.getByRole("button", { name: /の区間を編集$/ }))
+  await user.click(screen.getByRole("combobox", { name: "2 件目の話者" }))
+  await user.click(await screen.findByRole("option", { name: "話者3" }))
+  const end = screen.getByRole("textbox", { name: "2 件目の終了" })
+  await user.clear(end)
+  await user.type(end, "9.8")
+  await user.click(screen.getByRole("button", { name: "保存" }))
+  expect(onEdit).toHaveBeenCalledWith(0, {
+    start: 0,
+    end: 9.8,
+    text: "",
+    utterances: [
+      { speaker: 1, start: 0, end: 4, text: "おはようございます。" },
+      { speaker: 3, start: 4, end: 9.8, text: "よろしくお願いします。" },
+    ],
+  })
+})
+
+test("時刻がおかしければ保存せず、理由を出す。esc でやめられる", async () => {
+  const user = userEvent.setup()
+  const onEdit = vi.fn(async () => {})
+  render(<TranscriptView segments={[seg(0)]} recording={false} speaking={false} onEdit={onEdit} />)
+  await user.click(screen.getByRole("button", { name: /の区間を編集$/ }))
+  const end = screen.getByRole("textbox", { name: "終了" })
+  await user.clear(end)
+  await user.type(end, "0:00.0")
+  await user.click(screen.getByRole("button", { name: "保存" }))
+  expect(screen.getByRole("alert").textContent).toContain("終了は開始より後")
+  await user.clear(end)
+  await user.type(end, "あ")
+  await user.click(screen.getByRole("button", { name: "保存" }))
+  expect(screen.getByRole("alert").textContent).toContain("1:02.5")
+  expect(onEdit).not.toHaveBeenCalled()
+  await user.keyboard("{Escape}")
+  expect(screen.queryByRole("textbox", { name: "文" })).toBeNull()
+})
+
+test("保存に失敗したら、編集欄を残して理由を出す", async () => {
+  const user = userEvent.setup()
+  const onEdit = vi.fn(async () => {
+    throw new Error("録音・文字起こし・話者分離の途中は直せません")
+  })
+  render(<TranscriptView segments={[seg(0)]} recording={false} speaking={false} onEdit={onEdit} />)
+  await user.click(screen.getByRole("button", { name: /の区間を編集$/ }))
+  await user.click(screen.getByRole("button", { name: "保存" }))
+  expect((await screen.findByRole("alert")).textContent).toContain("途中は直せません")
+  expect(screen.getByRole("textbox", { name: "文" })).toBeTruthy()
+})
+
+test("直せないとき(録音中など)は編集ボタンを出さない", () => {
+  render(<TranscriptView segments={[seg(0)]} recording={true} speaking={false} />)
+  expect(screen.queryByRole("button", { name: /の区間を編集$/ })).toBeNull()
+})
