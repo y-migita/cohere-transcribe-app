@@ -253,12 +253,13 @@ export function App() {
 
       <ToastRegion side="bottom" align="end">
         {() => (
-          <Toast>
-            <div className="flex min-w-0 flex-col gap-0.5">
+          // UI SDK のトーストは折り返す flex なので、文が長いと閉じるボタンが次の行の左に落ちる。折り返さず右上に置く
+          <Toast className="flex-nowrap items-start">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <ToastTitle />
               <ToastDescription className="break-all text-xs" />
             </div>
-            <ToastClose aria-label="閉じる" />
+            <ToastClose aria-label="閉じる" className="-my-1 -mr-1" />
           </Toast>
         )}
       </ToastRegion>
