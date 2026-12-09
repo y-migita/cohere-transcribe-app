@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select"
+import { Separator } from "@ui-sdk/react/separator"
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { toast } from "@ui-sdk/react/toast"
 import { XIcon } from "lucide-react"
@@ -142,7 +143,7 @@ export function SettingsDialog(props: Props) {
             <p className="text-xs text-muted-fg">話したとおりにそのまま文字起こしします。</p>
           </div>
 
-          <hr className="border-0 border-t border-line" />
+          <Separator className="shrink-0" />
 
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-4">
@@ -172,7 +173,7 @@ export function SettingsDialog(props: Props) {
             />
           </div>
 
-          <hr className="border-0 border-t border-line" />
+          <Separator className="shrink-0" />
 
           <div className="flex flex-col gap-1.5">
           <Select

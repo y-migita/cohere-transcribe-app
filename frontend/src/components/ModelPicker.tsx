@@ -1,5 +1,6 @@
 import { Button } from "@ui-sdk/react/button"
 import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress"
+import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio"
 import { CheckIcon, DownloadIcon, TrashIcon, XIcon } from "lucide-react"
 import { BrowserOpenURL } from "../../wailsjs/runtime/runtime"
 import type { ModelStatus } from "../hooks/useModels"
@@ -25,21 +26,22 @@ type Props = Actions & {
 // ModelPicker はモデルを 1 つ選ぶラジオと、それぞれのダウンロード・削除のボタンです
 export function ModelPicker({ label, name, models, value, onChange, disabled, locked, ...actions }: Props) {
   return (
-    <fieldset className="flex flex-col gap-2" disabled={disabled}>
-      <legend className="mb-2 text-sm font-medium">{label}</legend>
-      {models.map((m) => (
-        <ModelRow
-          key={m.id}
-          model={m}
-          name={name}
-          checked={m.id === value}
-          disabled={disabled}
-          onSelect={() => onChange(m.id)}
-          locked={locked}
-          {...actions}
-        />
-      ))}
-    </fieldset>
+    <div className="flex flex-col gap-2">
+      <span id={`${name}-label`} className="text-sm font-medium">
+        {label}
+      </span>
+      <RadioGroup
+        aria-labelledby={`${name}-label`}
+        name={name}
+        value={value}
+        onValueChange={(v) => v && onChange(v)}
+        disabled={disabled}
+      >
+        {models.map((m) => (
+          <ModelRow key={m.id} model={m} name={name} checked={m.id === value} disabled={disabled} locked={locked} {...actions} />
+        ))}
+      </RadioGroup>
+    </div>
   )
 }
 
@@ -48,7 +50,6 @@ function ModelRow({
   name,
   checked,
   disabled,
-  onSelect,
   locked,
   download,
   cancel,
@@ -58,7 +59,6 @@ function ModelRow({
   name: string
   checked: boolean
   disabled?: boolean
-  onSelect: () => void
   locked?: boolean
 }) {
   const id = `${name}-${m.id}`
@@ -67,15 +67,9 @@ function ModelRow({
       className={`flex flex-col gap-2 rounded-lg border px-3 py-2.5 ${checked ? "border-fg/40 bg-muted/50" : "border-line"} ${disabled ? "opacity-50" : ""}`}
     >
       <div className="flex items-start gap-3">
-        <input
-          id={id}
-          type="radio"
-          name={name}
-          className="mt-1 accent-current"
-          checked={checked}
-          disabled={disabled}
-          onChange={onSelect}
-        />
+        <Radio id={id} value={m.id} className="mt-0.5">
+          <RadioIndicator />
+        </Radio>
         <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5">
           <span className="text-sm font-medium">{m.name}</span>
           <span className="text-xs text-muted-fg">

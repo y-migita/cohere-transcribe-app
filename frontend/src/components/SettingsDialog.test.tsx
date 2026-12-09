@@ -64,8 +64,8 @@ test("話者分離をオフにすると、そのモデルは選べなくなり�
   const { user } = setup()
   await screen.findByRole("dialog", { name: "設定" })
   await user.click(screen.getByRole("switch", { name: "話者を分ける" }))
-  expect((screen.getByRole("radio", { name: /Nemotron/ }) as HTMLInputElement).disabled).toBe(true)
-  expect((screen.getByRole("radio", { name: /Cohere Transcribe 2 nano/ }) as HTMLInputElement).disabled).toBe(false)
+  expect(screen.getByRole("radio", { name: /Nemotron/ }).getAttribute("aria-disabled")).toBe("true")
+  expect(screen.getByRole("radio", { name: /Cohere Transcribe 2 nano/ }).hasAttribute("aria-disabled")).toBe(false)
   await user.click(screen.getByRole("button", { name: "保存" }))
   await waitFor(() =>
     expect(app.UpdateSettings).toHaveBeenCalledWith(
