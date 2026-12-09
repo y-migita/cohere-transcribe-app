@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -263,6 +264,38 @@ func TestConvertAudioWithAfconvert(t *testing.T) {
 	}
 	if err := convertAudio(context.Background(), filepath.Join(dir, "none.mp3"), out); err == nil {
 		t.Error("ないファイルで通りました")
+	}
+}
+
+// m4a(AAC)からの変換では afconvert が WAVE_FORMAT_EXTENSIBLE の WAV を書くので、それも読めること。
+func TestConvertAudioFromM4A(t *testing.T) {
+	if _, err := os.Stat("/usr/bin/afconvert"); err != nil {
+		t.Skip("afconvert がありません")
+	}
+	dir := t.TempDir()
+	wav := filepath.Join(dir, "in.wav")
+	src := make([]int16, 48000*2)
+	for i := range src {
+		src[i] = int16((i % 120) * 200)
+	}
+	if err := os.WriteFile(wav, audio.EncodeWAV(src, 48000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m4a := filepath.Join(dir, "in.m4a")
+	if b, err := exec.Command("/usr/bin/afconvert", "-f", "m4af", "-d", "aac", wav, m4a).CombinedOutput(); err != nil {
+		t.Fatalf("m4a を作れませんでした: %v %s", err, b)
+	}
+	out := filepath.Join(dir, "out.wav")
+	if err := convertAudio(context.Background(), m4a, out); err != nil {
+		t.Fatal(err)
+	}
+	ob, _ := os.ReadFile(out)
+	pcm, rate, err := audio.DecodeWAV(ob)
+	if err != nil || rate != 16000 {
+		t.Fatalf("rate=%d err=%v", rate, err)
+	}
+	if sec := float64(len(pcm)) / 16000; sec < 1.9 || sec > 2.1 {
+		t.Errorf("長さ %.2f 秒(2 秒のはず)", sec)
 	}
 }
 

@@ -40,6 +40,9 @@ func BytesToInt16(p []byte) []int16 {
 	return out
 }
 
+// waveFormatExtensible は fmt チャンクの形式欄で、実際の形式を SubFormat の GUID に持つことを表します。
+const waveFormatExtensible = 0xFFFE
+
 // DecodeWAV は 16bit PCM の WAV を読み、モノラルのサンプル列とサンプルレートを返します。
 // ステレオ以上は左右を平均してモノラルにします。
 func DecodeWAV(b []byte) ([]int16, int, error) {
@@ -63,7 +66,12 @@ func DecodeWAV(b []byte) ([]int16, int, error) {
 			if len(body) < 16 {
 				return nil, 0, errors.New("fmt チャンクが短すぎます")
 			}
-			if format := binary.LittleEndian.Uint16(body); format != 1 {
+			format := binary.LittleEndian.Uint16(body)
+			// afconvert は WAVE_FORMAT_EXTENSIBLE(0xFFFE)で書くことがある。中身の SubFormat が PCM なら読む
+			if format == waveFormatExtensible && len(body) >= 40 {
+				format = binary.LittleEndian.Uint16(body[24:])
+			}
+			if format != 1 {
 				return nil, 0, fmt.Errorf("PCM 以外の形式です(%d)", format)
 			}
 			channels = binary.LittleEndian.Uint16(body[2:])
