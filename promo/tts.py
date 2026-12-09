@@ -7,7 +7,8 @@
 # 使い方:
 #   HF_HOME=~/.cache/irodori-tts/hf ~/.cache/irodori-tts/Irodori-TTS/.venv/bin/python -I promo/tts.py
 #     (全行。seed は narration.json の値)
-#   ... promo/tts.py --try record 1 2 3   (record の行を seed 1〜3 で作り、voice/try/ に置く。聞き比べ用)
+#   ... promo/tts.py --try record 1 2 3   (record の行を seed 1〜3 で作り、voice/try/ に置く。聞き比べ用。all で全行)
+# 前後の無音は切る(台詞の長さで場面の時刻が決まるため)
 import json
 import os
 import sys
@@ -32,7 +33,7 @@ def main():
     trial = args[:1] == ["--try"]
     if trial:
         line_id, seeds = args[1], [int(s) for s in args[2:]]
-        jobs = [(ln, s) for ln in CFG["lines"] if ln["id"] == line_id for s in seeds]
+        jobs = [(ln, s) for ln in CFG["lines"] if line_id in ("all", ln["id"]) for s in seeds]
         out = HERE / "voice" / "try"
     else:
         only = set(args)
@@ -51,8 +52,20 @@ def main():
         )
         res = rt.synthesize(req)
         name = f"{ln['id']}-{seed}.wav" if trial else f"{ln['id']}.wav"
-        save_wav(str(out / name), res.audio, res.sample_rate)
-        print(f"{name}: {res.audio.shape[-1] / res.sample_rate:.2f}s", flush=True)
+        audio = trim(res.audio, res.sample_rate)
+        save_wav(str(out / name), audio, res.sample_rate)
+        print(f"{name}: {audio.shape[-1] / res.sample_rate:.2f}s", flush=True)
+
+
+def trim(audio, rate, db=-45.0, pad=0.04):
+    """前後の無音(db より小さいところ)を、pad 秒だけ残して切る。"""
+    level = audio.abs().amax(dim=0) if audio.dim() > 1 else audio.abs()
+    loud = (level > 10 ** (db / 20)).nonzero()
+    if len(loud) == 0:
+        return audio
+    a = max(int(loud[0]) - int(pad * rate), 0)
+    b = min(int(loud[-1]) + int(pad * rate), level.shape[-1])
+    return audio[..., a:b]
 
 
 if __name__ == "__main__":
