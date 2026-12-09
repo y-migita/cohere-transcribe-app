@@ -1,7 +1,9 @@
-# プロモ動画の BGM を合成する(120 BPM・30 秒・Lo-fi ハウス寄り)。numpy だけで作る。
-#   0- 8s  パッドだけ(フィルターが開いていく)+ 4s からハイハット、6-8s でライザー
-#   8-26s  キックが入る(アプリの画面から機能紹介まで)。16 分のアルペジオとサイドチェイン
-#  26-30s  キックが抜けて、パッドとアルペジオの余韻で終わる
+# プロモ動画の BGM を合成する(120 BPM・Lo-fi ハウス寄り)。numpy だけで作る。
+# 使い方: python3 music.py out.wav [長さ] [キックが入る秒] [キックが抜ける秒](既定は 30 8 26)
+#   0-DROP     パッドだけ(フィルターが開いていく)+ 4s からハイハット、DROP の 2 秒前からライザー
+#   DROP-OUTRO キックが入る(アプリの画面)。16 分のアルペジオとサイドチェイン
+#   OUTRO-     キックが抜けて、パッドとアルペジオの余韻で終わる
+# DROP と OUTRO は近い小節の頭に合わせる
 import sys
 import wave
 
@@ -11,7 +13,9 @@ SR = 44100
 BPM = 120
 BEAT = 60 / BPM
 BAR = BEAT * 4
-LENGTH = 30.0
+LENGTH = float(sys.argv[2]) if len(sys.argv) > 2 else 30.0
+DROP = round((float(sys.argv[3]) if len(sys.argv) > 3 else 8.0) / BAR) * BAR
+OUTRO = round((float(sys.argv[4]) if len(sys.argv) > 4 else 26.0) / BAR) * BAR
 N = int(SR * LENGTH)
 t = np.arange(N) / SR
 rng = np.random.default_rng(7)
@@ -64,15 +68,15 @@ def feedback_delay(x, delay, fb, mix):
 
 # ---- パッド(加算合成のノコギリ波。倍音の量でフィルターの開き具合を表す)----
 def bright(time):
-    # 0→8s で開いていき、そのあとはやや開いたまま。最後の 2 秒で少し閉じる
-    b = np.clip(time / 8.0, 0, 1) ** 1.5 * 0.85 + 0.15
-    b = np.where(time > 28, b * (1 - (time - 28) / 2 * 0.5), b)
+    # 0→DROP で開いていき、そのあとはやや開いたまま。最後の 2 秒で少し閉じる
+    b = np.clip(time / DROP, 0, 1) ** 1.5 * 0.85 + 0.15
+    b = np.where(time > LENGTH - 2, b * np.maximum(1 - (time - LENGTH + 2) / 2 * 0.5, 0.4), b)
     return b
 
 
 padL = np.zeros(N)
 padR = np.zeros(N)
-for bar in range(15):
+for bar in range(int(np.ceil(LENGTH / BAR))):
     root, notes = CHORDS[bar % 4]
     start = bar * BAR
     seg_len = int((BAR + 1.2) * SR)
@@ -106,7 +110,7 @@ kt = np.arange(kl) / SR
 kfreq = 45 + 85 * np.exp(-kt * 28)
 kphase = 2 * np.pi * np.cumsum(kfreq) / SR
 ksig = np.sin(kphase) * np.exp(-kt * 7.5) + 0.25 * np.exp(-kt * 300) * rng.normal(size=kl) * 0.3
-for b in range(int(8 / BEAT), int(26 / BEAT)):
+for b in range(int(DROP / BEAT), int(OUTRO / BEAT)):
     place(kick, ksig * 0.9, b * BEAT)
     place(kick_env, np.exp(-kt * 9), b * BEAT)
 duck = 1 - 0.55 * np.clip(kick_env, 0, 1)
@@ -115,11 +119,11 @@ duck = 1 - 0.55 * np.clip(kick_env, 0, 1)
 hats = np.zeros(N)
 hl = int(0.06 * SR)
 ht = np.arange(hl) / SR
-for b in range(int(4 / BEAT), int(28 / BEAT)):
+for b in range(int(4 / BEAT), int(min(OUTRO + 2, LENGTH - 2) / BEAT)):
     n = np.diff(rng.normal(size=hl + 1)) * np.exp(-ht * 60)
-    vel = 0.10 if b * BEAT < 8 else 0.16
+    vel = 0.10 if b * BEAT < DROP else 0.16
     place(hats, n * vel, b * BEAT + BEAT / 2)  # 裏拍
-    if b * BEAT >= 8:
+    if b * BEAT >= DROP:
         place(hats, n * 0.05, b * BEAT + BEAT / 4 * 3)  # 16 分のゴースト
 
 # ---- クラップ(2・4 拍目)----
@@ -129,7 +133,7 @@ ct = np.arange(cl) / SR
 cnoise = np.diff(rng.normal(size=cl + 1))
 cenv = sum(np.exp(-np.clip(ct - o, 0, None) * 120) * (ct >= o) for o in (0, 0.011, 0.022)) + 0.4 * np.exp(-ct * 18)
 csig = cnoise * cenv * 0.12
-for b in range(int(8 / BEAT), int(26 / BEAT)):
+for b in range(int(DROP / BEAT), int(OUTRO / BEAT)):
     if b % 4 in (1, 3):
         place(clap, csig, b * BEAT)
 clap = feedback_delay(clap, 0.09, 0.3, 0.3)
@@ -138,7 +142,7 @@ clap = feedback_delay(clap, 0.09, 0.3, 0.3)
 bass = np.zeros(N)
 bl = int(BEAT / 2 * SR)
 bt = np.arange(bl) / SR
-for bar in range(4, 13):
+for bar in range(int(DROP / BAR), int(OUTRO / BAR)):
     root, _ = CHORDS[bar % 4]
     f = midi(root)
     for beat in range(4):
@@ -150,35 +154,36 @@ arpL = np.zeros(N)
 arpR = np.zeros(N)
 al = int(0.22 * SR)
 at = np.arange(al) / SR
-for bar in range(4, 15):
+D0 = int(DROP / BAR)
+for bar in range(D0, int(LENGTH / BAR) + 1):
     _, notes = CHORDS[bar % 4]
     pattern = [0, 2, 4, 3, 1, 3, 4, 2]
     for s in range(16):
         tm = bar * BAR + s * BEAT / 4
-        if tm >= 29.2:
+        if tm >= LENGTH - 0.8:
             break
         note = notes[pattern[s % 8]] + 12
         f = midi(note)
         v = (np.sin(2 * np.pi * f * at) + 0.18 * np.sin(2 * np.pi * 3 * f * at)) * np.exp(-at * 22)
         vel = 0.045 * (1.0 if s % 4 == 0 else 0.7)
-        if bar < 6:
-            vel *= (bar - 3) / 3  # 入りはだんだん大きく
+        if bar < D0 + 2:
+            vel *= (bar - D0 + 1) / 3  # 入りはだんだん大きく
         pan = 0.3 if s % 2 == 0 else 0.7
         place(arpL, v * vel * (1 - pan), tm)
         place(arpR, v * vel * pan, tm)
 arpL = feedback_delay(arpL, BEAT * 0.75, 0.42, 0.5)
 arpR = feedback_delay(arpR, BEAT * 0.75 + 0.01, 0.42, 0.5)
 
-# ---- ライザー(6-8s、ノイズが上がっていく)----
+# ---- ライザー(DROP の 2 秒前から、ノイズが上がっていく)----
 riser = np.zeros(N)
 rl = int(2.0 * SR)
 rt = np.arange(rl) / SR
 rn = rng.normal(size=rl + 1)
 rn = rn[1:] - 0.6 * rn[:-1]
 riser_sig = rn * (rt / 2.0) ** 2.2 * 0.09
-place(riser, riser_sig, 6.0)
-# 26s の手前にも短いもの
-place(riser, rn[: int(1.0 * SR)] * (rt[: int(1.0 * SR)] / 1.0) ** 2.5 * 0.06, 25.0)
+place(riser, riser_sig, DROP - 2.0)
+# OUTRO の手前にも短いもの
+place(riser, rn[: int(1.0 * SR)] * (rt[: int(1.0 * SR)] / 1.0) ** 2.5 * 0.06, OUTRO - 1.0)
 
 # ---- ミックス ----
 L = padL * duck + arpL * duck + bass * duck + kick + hats * 0.9 + clap * 0.9 + riser * 0.9
