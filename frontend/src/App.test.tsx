@@ -48,9 +48,15 @@ test("Start が失敗したらエラーをトーストで出す", async () => {
 
 test("コピーと書き出しは区間があるときだけ押せて、Go のメソッドを呼ぶ", async () => {
   const user = await renderApp()
-  for (const name of ["コピー", "Markdown", "テキスト", "字幕(SRT)"]) {
-    expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true)
+  expect(screen.getByRole("button", { name: "コピー" })).toHaveProperty("disabled", true)
+  // 書き出しはツールバーの中なので、矢印キーで回れるよう disabled ではなく aria-disabled で止める
+  const exportBar = screen.getByRole("toolbar", { name: "書き出し" })
+  for (const name of ["Markdown", "テキスト", "字幕(SRT)"]) {
+    const button = within(exportBar).getByRole("button", { name })
+    expect(button.getAttribute("aria-disabled")).toBe("true")
+    await user.click(button)
   }
+  expect(app.Export).not.toHaveBeenCalled()
   emit("live:segment", segment(0))
 
   await user.click(screen.getByRole("button", { name: "コピー" }))

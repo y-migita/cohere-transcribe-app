@@ -17,6 +17,7 @@ import {
   ToastTitle,
   toast,
 } from "@ui-sdk/react/toast"
+import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { CopyIcon, DownloadIcon, FileAudioIcon, FolderOpenIcon, MicIcon, SettingsIcon, SquareIcon } from "lucide-react"
 import { CopyTranscript, Export, GetSettings, RevealFile } from "../wailsjs/go/main/App"
@@ -203,16 +204,22 @@ export function App() {
             <CopyIcon className="size-3.5" aria-hidden="true" />
             コピー
           </Button>
-          <Button disabled={!hasSegments} onClick={() => onExport("md")}>
+          {/* 書き出しは形式違いの同じ操作なので、見出しを付けて 1 つの箱にまとめる */}
+          <span id="export-label" className="ml-2 flex items-center gap-1 text-muted-fg">
             <DownloadIcon className="size-3.5" aria-hidden="true" />
-            Markdown
-          </Button>
-          <Button disabled={!hasSegments} onClick={() => onExport("txt")}>
-            テキスト
-          </Button>
-          <Button disabled={!hasSegments} onClick={() => onExport("srt")}>
-            字幕(SRT)
-          </Button>
+            書き出し
+          </span>
+          <Toolbar aria-labelledby="export-label">
+            <ToolbarButton disabled={!hasSegments} onClick={() => onExport("md")}>
+              Markdown
+            </ToolbarButton>
+            <ToolbarButton disabled={!hasSegments} onClick={() => onExport("txt")}>
+              テキスト
+            </ToolbarButton>
+            <ToolbarButton disabled={!hasSegments} onClick={() => onExport("srt")}>
+              字幕(SRT)
+            </ToolbarButton>
+          </Toolbar>
         </div>
       </footer>
 
