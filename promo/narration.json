@@ -1,6 +1,8 @@
 {
   "voice": "落ち着いた、明るく聞き取りやすい声の大人の女性",
   "style": "製品紹介のナレーション。明るく、はっきりと、テンポよく話す",
+  "candidates": 4,
+  "ref": { "seed": 1, "candidates": 8, "text": "[calm, clear narration]ライブ・トランスクライブは、会議の会話を、その場で文字にするアプリです。[brief pause]録音から編集、書き出しまで、マックの中だけで完結します。" },
   "lines": [
     { "id": "intro",   "seed": 1, "caption": "会議の会話を、この Mac で文字に。", "tts": "[warm, smiling narration]会議の会話を、このマックで文字に。[brief pause]ライブ・トランスクライブです。" },
     { "id": "local",   "seed": 1, "caption": "文字起こしは Mac の中だけ。クラウドに送りません。", "tts": "[calm, clear narration]文字起こしは、マックの中だけで動きます。[brief pause]音声を、クラウドには送りません。" },

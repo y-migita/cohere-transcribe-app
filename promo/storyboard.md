@@ -10,6 +10,8 @@
 
 [Irodori-TTS v5](https://huggingface.co/Aratako/Irodori-TTS-v5-Small)(MIT License)で読み上げています。
 声は文章で指定したもので(`narration.json` の voice と style)、人の声のクローンはしていません。
+同じ指定でもシードによって 10kHz より上がほぼない、こもった声が出ます。そこで、文章で指定した声を候補 8 本作って
+いちばん帯域の広いものを `voice/ref.wav` にし、各行はそれをリファレンスにして候補 4 本から帯域の広いものを使っています。
 読み間違えやすい語(Mac、Markdown など)は、読み上げる文ではカタカナで書いています。
 
 | 場面 | 台詞 | 画面の字幕 |
