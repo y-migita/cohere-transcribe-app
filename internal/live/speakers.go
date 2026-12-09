@@ -207,13 +207,18 @@ func (s *Session) ApplySpeakers(spans []SpeakerSpan) {
 	}
 }
 
-// Speakers は付けた話者分離の結果の人数です(まだなら 0)。
+// Speakers は話者の人数です(話者分離の結果と、手で付け替えた話者を合わせる。まだなら 0)。
 func (s *Session) Speakers() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	seen := map[int]bool{}
 	for _, sp := range s.speakers {
 		seen[sp.Speaker] = true
+	}
+	for _, seg := range s.segments {
+		for _, u := range seg.Utterances {
+			seen[u.Speaker] = true
+		}
 	}
 	return len(seen)
 }

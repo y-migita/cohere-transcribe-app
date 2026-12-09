@@ -142,3 +142,43 @@ func TestEncodeAudioRoundTrip(t *testing.T) {
 		t.Fatalf("%d サンプル(%d Hz, %v)", len(pcm), rate, err)
 	}
 }
+
+// 直せるのは録音・文字起こし・話者分離を終えたあと。直した区間は自動保存と書き出しに反映する
+func TestEditSegmentAfterRecording(t *testing.T) {
+	h := newHarness(t)
+	h.app.settings.Diarize = false
+	h.src.samples = tone(3)
+	st, err := h.app.Start("編集", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.app.EditSegment(0, live.SegmentEdit{Start: 0, End: 1, Text: "x"}); err == nil || !strings.Contains(err.Error(), "途中は直せません") {
+		t.Errorf("録音中に直せました: %v", err)
+	}
+	waitFor(t, "音声を流し終える", h.src.played.Load)
+	h.app.Stop()
+	waitFor(t, "後始末を終える", func() bool { return h.app.GetStatus().Editable })
+	segs := h.app.GetStatus().Segments
+	if len(segs) == 0 {
+		t.Fatal("区間がありません")
+	}
+	seg, err := h.app.EditSegment(segs[0].Seq, live.SegmentEdit{Start: 0.25, End: 2.5, Text: "直した文です"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seg.Text != "直した文です" {
+		t.Fatalf("seg = %+v", seg)
+	}
+	waitFor(t, "直した文を保存", func() bool {
+		b, _ := os.ReadFile(st.File)
+		return strings.Contains(string(b), "直した文です")
+	})
+	out := filepath.Join(t.TempDir(), "out.srt")
+	if err := h.app.exportTo(h.app.cur, out, "srt"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(out)
+	if !strings.Contains(string(b), "00:00:00,250 --> 00:00:02,500\n直した文です") {
+		t.Errorf("字幕に直した時刻と文がありません:\n%s", b)
+	}
+}

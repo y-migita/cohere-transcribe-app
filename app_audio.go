@@ -162,3 +162,15 @@ func (srv audioServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (a *App) editableLocked(rec *recording) bool {
 	return a.state == live.StateIdle && a.retrying == 0 && !a.switching && !rec.diarizing && rec.session.Idle()
 }
+
+// EditSegment は画面で直した区間を反映して、自動保存します。録音・文字起こし・話者分離の途中は直せません。
+func (a *App) EditSegment(seq int, e live.SegmentEdit) (live.Segment, error) {
+	a.mu.Lock()
+	rec := a.cur
+	ok := rec != nil && a.editableLocked(rec)
+	a.mu.Unlock()
+	if !ok {
+		return live.Segment{}, errors.New("録音・文字起こし・話者分離の途中は直せません。終わってからもう一度お試しください")
+	}
+	return rec.session.Edit(seq, e) // 区間の知らせが出て、自動保存される
+}

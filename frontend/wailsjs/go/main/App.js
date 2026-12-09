@@ -22,6 +22,10 @@ export function DownloadModel(arg1) {
   return window['go']['main']['App']['DownloadModel'](arg1);
 }
 
+export function EditSegment(arg1, arg2) {
+  return window['go']['main']['App']['EditSegment'](arg1, arg2);
+}
+
 export function Export(arg1) {
   return window['go']['main']['App']['Export'](arg1);
 }
