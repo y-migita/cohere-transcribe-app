@@ -37,9 +37,11 @@ export function App() {
   const [settings, setSettings] = useState<main.SettingsView | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [title, setTitle] = useState("")
-  // 確認ダイアログで見せている失敗区間の件数と、確かめたあとにすること(開いていなければ null)。
-  // 開いたあとに増えても、見せた件数だけを渡す
-  const [confirmDiscard, setConfirmDiscard] = useState<{ count: number; action: Action } | null>(null)
+  // 確認ダイアログで見せている失敗区間の件数と、確かめたあとにすること。開いたあとに増えても、見せた件数だけを渡す。
+  // 閉じるアニメーションの間も文言が変わらないよう、中身と開いているかを分けて持つ
+  const [confirmDiscard, setConfirmDiscard] = useState<{ count: number; action: Action }>({ count: 0, action: "start" })
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const discardWords = DISCARD_WORDS[confirmDiscard.action]
   // 開始を Go に頼んで、まだ答えが来ていないもの(取り込みは変換に数秒〜数十秒かかる)
   const [beginning, setBeginning] = useState<Action | null>(null)
 
@@ -77,9 +79,10 @@ export function App() {
     // 次の録音を始めると、失敗した区間の音声は再送できなくなる
     if (failedCount > discardFailed) {
       setConfirmDiscard({ count: failedCount, action })
+      setConfirmOpen(true)
       return
     }
-    setConfirmDiscard(null)
+    setConfirmOpen(false)
     setBeginning(action)
     try {
       if (action === "import") await live.importAudio(discardFailed)
@@ -223,22 +226,22 @@ export function App() {
         </div>
       </footer>
 
-      <Dialog open={confirmDiscard !== null} onOpenChange={(o) => !o && setConfirmDiscard(null)}>
+      <Dialog open={confirmOpen} onOpenChange={(o) => !o && setConfirmOpen(false)}>
         <DialogBackdrop />
         <DialogContent>
           <div className="flex flex-col gap-1">
-            <DialogTitle>再送していない区間があります</DialogTitle>
+            <DialogTitle>{discardWords.title}</DialogTitle>
             <DialogDescription>
-              文字起こしに失敗した区間が {confirmDiscard?.count} 件あります。次の録音を始めると、これらの音声は再送できなくなります。
+              {`文字起こしに失敗した音声が ${confirmDiscard.count} 件残っています。${discardWords.next}と、これらは復元・再実行できなくなります。`}
             </DialogDescription>
           </div>
           <div className="flex justify-end gap-2">
-            <DialogClose>再送に戻る</DialogClose>
+            <DialogClose>戻る</DialogClose>
             <Button
               data-variant="solid"
-              onClick={() => confirmDiscard && onBegin(confirmDiscard.action, confirmDiscard.count)}
+              onClick={() => onBegin(confirmDiscard.action, confirmDiscard.count)}
             >
-              破棄して開始
+              {discardWords.button}
             </Button>
           </div>
         </DialogContent>
@@ -275,6 +278,12 @@ export function App() {
 }
 
 type Action = "start" | "import"
+
+// 失敗した音声を破棄してよいか確かめるダイアログの、録音と取り込みで変わる言葉
+const DISCARD_WORDS: Record<Action, { title: string; next: string; button: string }> = {
+  start: { title: "失敗した音声を破棄して録音しますか?", next: "新しい録音を始める", button: "破棄して録音" },
+  import: { title: "失敗した音声を破棄して取り込みますか?", next: "新しい音声ファイルを取り込む", button: "破棄して取り込む" },
+}
 
 // importProgress は音声ファイルの取り込みがどこまで進んだか(0〜100)。マイクの録音なら null
 function importProgress(imported: number, segments: { end: number }[]) {
