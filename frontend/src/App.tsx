@@ -25,7 +25,9 @@ import type { main } from "../wailsjs/go/models"
 import { LevelMeter } from "./components/LevelMeter"
 import { ModelBanner } from "./components/ModelBanner"
 import { SettingsDialog } from "./components/SettingsDialog"
+import { PlayerBar } from "./components/PlayerBar"
 import { TranscriptView } from "./components/TranscriptView"
+import { useAudioPlayer } from "./hooks/useAudioPlayer"
 import { useLive } from "./hooks/useLive"
 import { findModel, useModels } from "./hooks/useModels"
 import { LANGUAGES } from "./lib/constants"
@@ -33,6 +35,7 @@ import { errorMessage, formatDuration } from "./lib/format"
 
 export function App() {
   const live = useLive()
+  const player = useAudioPlayer(live.audioUrl)
   const models = useModels()
   const [settings, setSettings] = useState<main.SettingsView | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -178,7 +181,14 @@ export function App() {
         />
       )}
 
-      <TranscriptView segments={live.segments} recording={recording} speaking={live.level.Speaking} />
+      <TranscriptView
+        segments={live.segments}
+        recording={recording}
+        speaking={live.level.Speaking}
+        playback={player.ready ? { time: player.time, active: player.playing || player.time > 0, seek: (t) => player.seek(t, true) } : undefined}
+      />
+
+      {live.audioUrl && <PlayerBar player={player} />}
 
       <footer className="flex items-center gap-2 border-t border-line px-4 py-2 text-xs text-muted-fg">
         <span className="truncate">

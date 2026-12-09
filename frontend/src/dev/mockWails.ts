@@ -109,12 +109,23 @@ export function installWailsMock() {
     Stop: async () => {
       timers.forEach((id) => { clearInterval(id); clearTimeout(id) })
       timers = []
-      emit("live:state", { state: "idle", backlog: 0, file: "", title: "", startedAt: "", error: "", rec })
+      // 止めたら、保存した音声として 40 秒の音を返せるようにする(区間 4 つ分)
+      emit("live:state", { state: "idle", backlog: 0, file: "", title: "", startedAt: "", error: "", rec, audio: "mock.m4a", editable: true })
     },
     Retry: async () => {},
     CopyTranscript: async () => {},
     Export: async () => "",
     RevealFile: async () => {},
+  }
+
+  // Go のアセットサーバーが返す録音の音声の代わり
+  const realFetch = window.fetch.bind(window)
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+    if (url.includes("/recording-audio")) {
+      return Promise.resolve(new Response(toneWAV(40), { headers: { "Content-Type": "audio/wav" } }))
+    }
+    return realFetch(input, init)
   }
 
   const w = window as unknown as Record<string, unknown>
@@ -129,4 +140,29 @@ export function installWailsMock() {
     LogInfo: () => {},
     LogError: () => {},
   }
+}
+
+// toneWAV は sec 秒の、区間ごとに高さの変わる音(8kHz モノラル)
+function toneWAV(sec: number) {
+  const rate = 8000
+  const n = rate * sec
+  const buf = new DataView(new ArrayBuffer(44 + n * 2))
+  const str = (o: number, t: string) => [...t].forEach((c, i) => buf.setUint8(o + i, c.charCodeAt(0)))
+  str(0, "RIFF")
+  buf.setUint32(4, 36 + n * 2, true)
+  str(8, "WAVEfmt ")
+  buf.setUint32(16, 16, true)
+  buf.setUint16(20, 1, true)
+  buf.setUint16(22, 1, true)
+  buf.setUint32(24, rate, true)
+  buf.setUint32(28, rate * 2, true)
+  buf.setUint16(32, 2, true)
+  buf.setUint16(34, 16, true)
+  str(36, "data")
+  buf.setUint32(40, n * 2, true)
+  for (let i = 0; i < n; i++) {
+    const hz = 220 * (1 + Math.floor(i / rate / 10) / 4)
+    buf.setInt16(44 + i * 2, Math.sin((2 * Math.PI * hz * i) / rate) * 3000, true)
+  }
+  return buf.buffer
 }

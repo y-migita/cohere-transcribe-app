@@ -18,13 +18,20 @@ export type Segment = live.Segment & { rec?: number }
 
 type StatusEvent = Omit<
   main.Status,
-  "segments" | "convertValues" | "rec" | "rev" | "errorId" | "imported" | "speakers"
+  "segments" | "convertValues" | "rec" | "rev" | "errorId" | "imported" | "speakers" | "audio" | "editable"
 > & {
+  audio?: string
+  editable?: boolean
   imported?: number
   speakers?: number
   rec?: number
   rev?: number
   errorId?: number
+}
+
+// audioURL は録音の音声を Go のアセットサーバーから読む URL(app_audio.go の audioPath)
+export function audioURL(rec: number) {
+  return `/recording-audio?rec=${rec}`
 }
 
 // newer は、同じ区間の知らせが入れ替わって届いても、古いほうで上書きしないための比較
@@ -41,6 +48,8 @@ export function useLive() {
   const [errorId, setErrorId] = useState(0)
   const [imported, setImported] = useState(0) // 取り込んだ音声ファイルの長さ(秒)。マイクなら 0
   const [speakers, setSpeakers] = useState(0) // 分けた話者の人数
+  const [audioUrl, setAudioUrl] = useState("") // 保存した録音の音声の URL(まだなら空)
+  const [editable, setEditable] = useState(false) // 区間を直せる(録音・文字起こし・話者分離を終えた)
   const [segments, setSegments] = useState<Map<number, Segment>>(new Map())
   const [level, setLevel] = useState<Level>({ RMS: 0, DBFS: -120, Speaking: false })
   const [now, setNow] = useState(() => Date.now())
@@ -132,6 +141,8 @@ export function useLive() {
       setErrorId(s.errorId ?? 0)
       setImported(s.imported ?? 0)
       setSpeakers(s.speakers ?? 0)
+      setAudioUrl(s.audio && s.rec !== undefined ? audioURL(s.rec) : "")
+      setEditable(s.editable ?? false)
       setStartedAt(s.startedAt ? new Date(s.startedAt) : null)
       if (s.state !== "recording") setLevel({ RMS: 0, DBFS: -120, Speaking: false })
     },
@@ -208,6 +219,8 @@ export function useLive() {
     elapsed,
     imported,
     speakers,
+    audioUrl,
+    editable,
     start,
     importAudio,
     stop: Stop,

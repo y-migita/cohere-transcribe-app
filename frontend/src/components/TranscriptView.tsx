@@ -15,13 +15,17 @@ import { Retry } from "../../wailsjs/go/main/App"
 import type { Segment } from "../hooks/useLive"
 import { errorMessage, formatClock } from "../lib/format"
 
+// Playback は音声を再生できるときに渡す。time は再生位置(秒)、active は再生を始めたか、seek はそこから再生する
+export type Playback = { time: number; active: boolean; seek: (t: number) => void }
+
 type Props = {
   segments: Segment[]
   recording: boolean
   speaking: boolean
+  playback?: Playback
 }
 
-export function TranscriptView({ segments, recording, speaking }: Props) {
+export function TranscriptView({ segments, recording, speaking, playback }: Props) {
   const visible = segments.filter((s) => s.status !== "done" || s.text.trim() !== "")
   const [scroller] = useState(createScrollAreaController)
 
@@ -32,7 +36,7 @@ export function TranscriptView({ segments, recording, speaking }: Props) {
           <ol className="selectable mx-auto flex max-w-3xl flex-col gap-1 px-6 py-6">
             {visible.length === 0 && <EmptyState recording={recording} />}
             {visible.map((s) => (
-              <SegmentRow key={s.seq} segment={s} />
+              <SegmentRow key={s.seq} segment={s} playback={playback} />
             ))}
             {recording && (
               <li className="flex items-center gap-3 py-2 pl-[5.5rem] text-sm text-muted-fg">
@@ -62,17 +66,59 @@ export function TranscriptView({ segments, recording, speaking }: Props) {
   )
 }
 
-function SegmentRow({ segment: s }: { segment: Segment }) {
+// playingAt は再生位置が [start, end) に入っているか
+function playingAt(p: Playback | undefined, start: number, end: number) {
+  return !!p?.active && p.time >= start && p.time < end
+}
+
+// seekUnlessSelecting は本文を押したらそこから再生する。文字を選んでいるとき(コピーしたいとき)は動かない
+function seekUnlessSelecting(p: Playback | undefined, t: number) {
+  if (!p || window.getSelection()?.toString()) return
+  p.seek(t)
+}
+
+const PLAYING = "bg-[color-mix(in_srgb,var(--ui-primary)_8%,transparent)] rounded"
+
+function SegmentRow({ segment: s, playback }: { segment: Segment; playback?: Playback }) {
+  const clock = formatClock(String(s.wallTime))
+  const done = s.status === "done"
+  const canSeek = !!playback && done
+  const lineClass = `text-[15px] leading-relaxed ${canSeek ? "cursor-pointer" : ""}`
   return (
     <li className="group grid grid-cols-[4.5rem_1fr] gap-4 rounded-lg px-2 py-2 hover:bg-muted/60">
-      <time className="pt-0.5 font-mono text-xs tabular-nums text-muted-fg" dateTime={String(s.wallTime)}>
-        {formatClock(String(s.wallTime))}
-      </time>
-      {s.status === "done" && !s.utterances?.length && <p className="text-[15px] leading-relaxed">{s.text}</p>}
-      {s.status === "done" && !!s.utterances?.length && (
+      {canSeek ? (
+        <button
+          type="button"
+          className="self-start text-left font-mono text-xs tabular-nums text-muted-fg hover:text-fg hover:underline"
+          aria-label={`${clock} から再生`}
+          title="ここから再生"
+          onClick={() => playback.seek(s.start)}
+        >
+          <time className="pt-0.5" dateTime={String(s.wallTime)}>
+            {clock}
+          </time>
+        </button>
+      ) : (
+        <time className="pt-0.5 font-mono text-xs tabular-nums text-muted-fg" dateTime={String(s.wallTime)}>
+          {clock}
+        </time>
+      )}
+      {done && !s.utterances?.length && (
+        <p
+          className={`${lineClass} ${playingAt(playback, s.start, s.end) ? PLAYING : ""}`}
+          onClick={canSeek ? () => seekUnlessSelecting(playback, s.start) : undefined}
+        >
+          {s.text}
+        </p>
+      )}
+      {done && !!s.utterances?.length && (
         <div className="flex flex-col gap-1.5">
           {s.utterances.map((u, i) => (
-            <p key={i} className="text-[15px] leading-relaxed">
+            <p
+              key={i}
+              className={`${lineClass} ${playingAt(playback, u.start, u.end) ? PLAYING : ""}`}
+              onClick={canSeek ? () => seekUnlessSelecting(playback, u.start) : undefined}
+            >
               <SpeakerChip speaker={u.speaker} />
               {u.text}
             </p>
