@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import type { Segment } from "../hooks/useLive"
 import { app, segment } from "../test/wails"
 import { TranscriptView } from "./TranscriptView"
@@ -69,4 +69,16 @@ test("話者が分かっている区間は、発言ごとに話者を付けて�
   const region = screen.getByRole("region", { name: "文字起こし" })
   expect(within(region).getByText("話者1").parentElement?.textContent).toBe("話者1おはようございます。")
   expect(within(region).getByText("話者2").parentElement?.textContent).toBe("話者2よろしくお願いします。")
+})
+
+// 長い文字起こしで端へ飛ぶボタン。押すとその端へスクロールする(見せる・隠すは CSS と UI SDK の data 属性で決まる)
+test("一番上へ・一番下へのボタンで端までスクロールする", async () => {
+  const user = userEvent.setup()
+  render(<TranscriptView segments={[seg(0), seg(1)]} recording={false} speaking={false} />)
+  const region = screen.getByRole("region", { name: "文字起こし" })
+  const scrollTo = vi.fn()
+  region.scrollTo = scrollTo as typeof region.scrollTo
+  await user.click(screen.getByRole("button", { name: "一番上へ" }))
+  expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }))
+  expect(screen.getByRole("button", { name: "一番下へ", hidden: true })).toBeTruthy()
 })

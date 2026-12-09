@@ -1,13 +1,16 @@
+import { useState } from "react"
 import { Button } from "@ui-sdk/react/button"
 import {
+  createScrollAreaController,
   ScrollArea,
   ScrollAreaContent,
   ScrollAreaScrollbar,
+  ScrollAreaScrollToEnd,
   ScrollAreaThumb,
   ScrollAreaViewport,
 } from "@ui-sdk/react/scroll-area"
 import { toast } from "@ui-sdk/react/toast"
-import { AlertTriangleIcon, MicIcon, RotateCwIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowDownToLineIcon, ArrowUpToLineIcon, MicIcon, RotateCwIcon } from "lucide-react"
 import { Retry } from "../../wailsjs/go/main/App"
 import type { Segment } from "../hooks/useLive"
 import { errorMessage, formatClock } from "../lib/format"
@@ -20,9 +23,10 @@ type Props = {
 
 export function TranscriptView({ segments, recording, speaking }: Props) {
   const visible = segments.filter((s) => s.status !== "done" || s.text.trim() !== "")
+  const [scroller] = useState(createScrollAreaController)
 
   return (
-    <ScrollArea className="min-h-0 flex-1 rounded-none border-0" stickToEnd>
+    <ScrollArea className="transcript-scroll min-h-0 flex-1 rounded-none border-0" stickToEnd controller={scroller}>
       <ScrollAreaViewport role="region" aria-label="文字起こし" className="h-full">
         <ScrollAreaContent>
           <ol className="selectable mx-auto flex max-w-3xl flex-col gap-1 px-6 py-6">
@@ -45,6 +49,15 @@ export function TranscriptView({ segments, recording, speaking }: Props) {
       <ScrollAreaScrollbar>
         <ScrollAreaThumb />
       </ScrollAreaScrollbar>
+      {/* 長い文字起こしで、一番上と一番下へ飛ぶボタン。端にいるときは隠す(style.css) */}
+      <div className="jump-buttons">
+        <Button aria-label="一番上へ" title="一番上へ" className="jump-to-start" onClick={() => scroller.scrollToStart()}>
+          <ArrowUpToLineIcon aria-hidden="true" />
+        </Button>
+        <ScrollAreaScrollToEnd aria-label="一番下へ" title="一番下へ" render={<Button />}>
+          <ArrowDownToLineIcon aria-hidden="true" />
+        </ScrollAreaScrollToEnd>
+      </div>
     </ScrollArea>
   )
 }

@@ -111,3 +111,33 @@ body {
 .rec-dot {
   animation: pulse-dot 1.2s ease-in-out infinite;
 }
+
+/* 文字起こしの一番上・一番下へ飛ぶボタン(TranscriptView) */
+.jump-buttons {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+
+  & [data-slot="button"] {
+    background: var(--ui-background);
+    box-shadow: var(--ui-shadow);
+    transition:
+      opacity 0.15s ease-out,
+      visibility 0.15s;
+  }
+
+  /* 一番下へ: UI SDK が、一番下にいない(かつ追従していない)ときだけ data-visible を付ける */
+  & [data-slot="button"]:not(.jump-to-start):not([data-visible]) {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* 一番上へ: 一番上にいるとき、はみ出していないときは隠す */
+.transcript-scroll:is([data-at-y-start], :not([data-overflow-y])) .jump-to-start {
+  opacity: 0;
+  visibility: hidden;
+}
