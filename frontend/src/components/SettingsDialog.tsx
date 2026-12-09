@@ -31,6 +31,7 @@ import { XIcon } from "lucide-react"
 import { ChooseSaveDir, ListDevices, UpdateSettings } from "../../wailsjs/go/main/App"
 import type { main, mic } from "../../wailsjs/go/models"
 import type { ModelStatus } from "../hooks/useModels"
+import { useScrollFade } from "../hooks/useScrollFade"
 import { DEFAULT_DEVICE, LANGUAGES } from "../lib/constants"
 import { errorMessage } from "../lib/format"
 import { ModelPicker } from "./ModelPicker"
@@ -52,6 +53,7 @@ export function SettingsDialog(props: Props) {
   const actions = { download: props.download, cancel: props.cancel, remove: props.remove }
   const [devices, setDevices] = useState<mic.Device[]>([])
   const [draft, setDraft] = useState(settings)
+  const scrollRef = useScrollFade<HTMLDivElement>()
 
   // 開いたときだけ下書きを作り直す(開いている間に settings が変わっても、編集中の値は消さない)
   useEffect(() => {
@@ -108,7 +110,8 @@ export function SettingsDialog(props: Props) {
           </DialogDescription>
         </div>
 
-        <div className="flex max-h-[65vh] flex-col gap-5 overflow-y-auto py-1 pr-1">
+        {/* ダイアログの左右の余白まで広げ、スクロールバーがカードの枠に重ならないようにする */}
+        <div ref={scrollRef} className="scroll-fade -mx-6 flex max-h-[65vh] flex-col gap-5 overflow-y-auto px-6 py-1">
           <ModelPicker
             label="文字起こしのモデル"
             name="model"
@@ -139,7 +142,7 @@ export function SettingsDialog(props: Props) {
             <p className="text-xs text-muted-fg">いつも話したとおりに書き起こします。</p>
           </div>
 
-          <hr className="border-line" />
+          <hr className="border-0 border-t border-line" />
 
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-4">
@@ -169,7 +172,7 @@ export function SettingsDialog(props: Props) {
             />
           </div>
 
-          <hr className="border-line" />
+          <hr className="border-0 border-t border-line" />
 
           <div className="flex flex-col gap-1.5">
           <Select

@@ -59,6 +59,49 @@ body {
   width: min(36rem, calc(100vw - 2rem));
 }
 
+/* スクロールする箱の端を、続きがある側だけ薄くする(useScrollFade が data-fade-* を書く) */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.scroll-fade {
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent
+  );
+  transition:
+    --fade-top 0.15s ease-out,
+    --fade-bottom 0.15s ease-out;
+
+  &[data-fade-top="true"] {
+    --fade-top: 1.5rem;
+  }
+
+  &[data-fade-bottom="true"] {
+    --fade-bottom: 1.5rem;
+  }
+}
+
 @keyframes pulse-dot {
   50% {
     opacity: 0.35;
