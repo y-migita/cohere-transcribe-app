@@ -36,12 +36,22 @@ function patchMock(code) {
     [`installed: kind === "transcribe" && !id.includes("nano")`, `installed: !id.includes("nano") && !id.includes("sortformer")`],
     // 4 行目は聞き違えた形で出し、あとで直す
     [`"ありがとうございます。リリースは来週の水曜を予定しています。"`, `"ありがとうございます。リリースは来週の推量を予定しています。"`],
+    // 話者は止めたあとに分ける(本物のアプリと同じ)。録音中は話者なしで出す
+    [`utterances: [{ speaker: (i % 2) + 1, start: seg.start, end: seg.end, text }]`, `utterances: undefined`],
+    [`emit("live:state", { state: "idle", backlog: 0, file: "", title: "", startedAt: "", error: "", rec, audio: "mock.m4a", editable: true })`,
+      `emit("live:state", { state: "speakers", backlog: 0, file: "", title: "", startedAt: "", error: "", rec })
+      setTimeout(() => {
+        for (const [seq, s] of segs) {
+          if (s.status === "done") emit("live:segment", { ...s, utterances: [{ speaker: (seq % 2) + 1, start: s.start, end: s.end, text: s.text }] })
+        }
+        emit("live:state", { state: "idle", backlog: 0, file: "", title: "", startedAt: "", error: "", rec, audio: "mock.m4a", editable: true })
+      }, 1500)`],
     // 再実行すると、少し待って文字になる
     [`Retry: async () => {},`, `Retry: async (seq) => {
       const s = segs.get(seq)
       emit("live:segment", { ...s, status: "pending", error: "", attempts: (s.attempts || 1) + 1 })
       const text = "テストは全部パスしていて、今日中にマージできる見込みです。"
-      setTimeout(() => emit("live:segment", { ...s, status: "done", error: "", text, utterances: [{ speaker: 1, start: s.start, end: s.end, text }] }), 1100)
+      setTimeout(() => emit("live:segment", { ...s, status: "done", error: "", text }), 1100)
     },`],
     // 書き出すと、書き出した先を返す
     [`Export: async () => "",`, `Export: async (f) => "~/Documents/LiveTranscribe/2026-12-08_1000_週次定例." + f,`],
@@ -88,16 +98,14 @@ function fakeMedia() {
   }
 }
 
-const server = await createServer({ root: frontend, configFile: join(frontend, "vite.config.ts"), server: { port: 5199, strictPort: true, hmr: false }, logLevel: "error" })
+// モックの書き換えは、TypeScript を変換する前のソースに当てる(変換後は書式が変わるため)
+const patchPlugin = { name: "promo-mock", enforce: "pre", transform: (code, id) => (id.endsWith("/src/dev/mockWails.ts") ? patchMock(code) : null) }
+const server = await createServer({ root: frontend, configFile: join(frontend, "vite.config.ts"), plugins: [patchPlugin], server: { port: 5199, strictPort: true, hmr: false }, logLevel: "error" })
 await server.listen()
 const browser = await chromium.launch({ channel: "chrome" })
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: DPR, colorScheme: "light" })
 await page.clock.install({ time: new Date("2026-12-08T10:00:00+09:00") })
 await page.addInitScript(fakeMedia)
-await page.route(/\/src\/dev\/mockWails\.ts/, async (route) => {
-  const res = await route.fetch()
-  await route.fulfill({ response: res, body: patchMock(await res.text()) })
-})
 // 動きは時計で決めるので、CSS のトランジションは切る(撮るのが遅く、途中の絵がばらつくため)
 const NO_TRANSITION = `*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; caret-color: transparent; }`
 

@@ -4,7 +4,7 @@
 
 会議の音声をマイクから録音し続け、[Cohere Transcribe 2](https://cohere.com/blog/transcribe-2) で文字起こしして順に画面へ表示していく macOS アプリです。録音済みの音声ファイルも取り込めます。録音を止めたあとは、録音全体を見て「話者1」「話者2」…と話者を分けます。
 
-Transcribe 2 はオープンウェイト(Apache 2.0)なので、文字起こしも話者分離もアプリの中で動かします。音声は外に出ず、API キーも、別に起動するサーバーも要りません。ネットにつなぐのは、最初にモデルをダウンロードするときだけです。画像をクリックすると 30 秒の紹介動画が開きます。
+Transcribe 2 はオープンウェイト(Apache 2.0)なので、文字起こしも話者分離もアプリの中で動かします。音声は外に出ず、API キーも、別に起動するサーバーも要りません。ネットにつなぐのは、最初にモデルをダウンロードするときだけです。画像をクリックすると紹介動画(約 47 秒、ナレーションあり)が開きます。
 
 Wails v2(Go)、React 19、[UI SDK](https://ui-sdk.dev/)、Tailwind CSS v4 で作っています。
 
@@ -198,7 +198,7 @@ transcribe.cpp と ggml を静的リンクしているので、それらのラ�
 | `scripts` | transcribe.cpp のビルド(`build-native.sh`)と、署名・公証・リリース(`release.sh`) |
 | `frontend/e2e` | Playwright の E2E とフェイクの文字起こしサーバー |
 | `frontend/src` | React の画面。`src/dev/mockWails.ts` は `npm run dev` を `http://localhost:5173/?mock` で開いたときだけ使うモック |
-| `promo` | 紹介動画とサムネイル。`promo.html` を Playwright で 1 フレームずつ撮り、ffmpeg でつなぐ。BGM は `music.py` で合成する |
+| `promo` | 紹介動画とサムネイル。モックで動かしたアプリの画面を Playwright で 1 フレームずつ撮り、`studio.html` で壁紙・カメラ・カーソルを重ねて ffmpeg でつなぐ。ナレーションは Irodori-TTS v5、BGM は `music.py` で合成する。手順は `promo/storyboard.md` |
 
 ## ライセンス
 

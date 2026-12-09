@@ -97,7 +97,7 @@
       <div class="link" style="opacity:.35"></div>
       <div class="node glass cloud"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/></svg></div>
     </div>
-    <div class="pill glass" id="s2pill"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>送信先は <code>127.0.0.1</code> だけ</div>
+    <div class="pill glass" id="s2pill"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>API キーも、サーバーも要りません</div>
   </section>
 
   <div id="cam">
@@ -173,15 +173,15 @@ function cameraKeys() {
   const r = (name) => EV.rects[name]
   const mid = (o) => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 })
   const whole = { x: (960 - WIN.x) / S, y: (540 - WIN.y - TB) / S, z: 1 } // 等倍で窓がもとの位置に来る狙い
-  const rec = ev("record"), retry = ev("retry"), play = ev("play"), srt = ev("srt")
+  const rec = ev("record"), retry = ev("retry"), stop = ev("stop"), srt = ev("srt")
   const tr = r("transcript"), ed = r("editor"), ft = r("footer")
   return [
     { t: -1, ...whole },
     { t: A.record - 0.7, x: rec.x - 120, y: rec.y + 120, z: 1.55 }, // 録音開始に寄る
     { t: A.record + 0.9, x: 600, y: 230, z: 1.5 }, // 行が出てくるところ
-    { t: L.speaker.start - 0.1, x: 470, y: 220, z: 1.95 }, // 話者のラベル
     { t: A.retry - 1.1, x: retry.x - 220, y: retry.y + 20, z: 1.8 }, // 再実行
-    { t: A.stop - 0.5, ...whole }, // 止めて全体を見せる
+    { t: A.stop - 0.7, x: stop.x - 160, y: stop.y + 130, z: 1.55 }, // 停止に寄る
+    { t: A.stop + 1.0, x: 470, y: 230, z: 1.9 }, // 止めたあとに付く話者のラベル
     { t: A.play - 0.35, x: 560, y: 520, z: 1.3, c: 0 }, // 再生中の行と再生バーを一緒に(字幕は窓の下)
     { t: A.edit - 0.8, x: mid(ed).x, y: mid(ed).y - 10, z: 1.75 }, // 区間の編集
     { t: A.save + 0.9, x: 600, y: 230, z: 1.45 }, // 直った行

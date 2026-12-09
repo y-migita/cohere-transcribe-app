@@ -48,12 +48,16 @@ export function buildTimeline() {
   t = app + 0.9
   const rec = t
   t = say("record", t) + 0.5
-  const speaker = t
-  t = say("speaker", t) + 0.5
-  const retry = Math.max(t, rec + 5.6) // 失敗の表示が出てから
-  t = say("retry", retry) + 0.6
+  const click = rec + 1.1 // 録音開始を押す
+  // 失敗の表示(押してから 4.8 秒)が出てから
+  const retry = Math.max(t, click + 5.0)
+  const retryAt = retry + Math.min(dur.retry * 0.7, 2.4)
+  t = say("retry", retry) + 0.5
+  // 再実行が文字になってから止める(話者は止めたあとに分ける)
+  const speaker = Math.max(t, retryAt + 1.5)
+  t = say("speaker", speaker) + 0.6
   const edit = t
-  t = Math.max(say("edit", t) + 0.6, edit + 6.4) // 再生して、直して、保存するまで
+  t = Math.max(say("edit", t) + 0.6, edit + 5.0) // 再生して、直して、保存するまで
   const exp = t
   t = say("export", t) + 1.0
   const appEnd = t
@@ -64,14 +68,14 @@ export function buildTimeline() {
 
   // アプリの中の操作(動画の秒)。カーソルはこの時刻に着いて押す
   const actions = {
-    record: rec + 1.1, // 録音開始を押す
-    retry: retry + Math.min(dur.retry * 0.7, 2.4), // 再実行を押す
-    stop: edit + 0.25, // 停止
-    play: edit + 1.2, // 再生
-    edit: edit + 2.6, // 区間の編集を開く
-    select: edit + 3.3, // 直す語を選ぶ
-    type: edit + 3.8, // 打ち込む
-    save: edit + 4.9, // ⌘↩ で保存
+    record: click,
+    retry: retryAt, // 再実行を押す
+    stop: speaker + 0.35, // 停止(1.5 秒後に話者が付く)
+    play: edit + 0.3, // 再生
+    edit: edit + 1.5, // 区間の編集を開く
+    select: edit + 2.2, // 直す語を選ぶ
+    type: edit + 2.7, // 打ち込む
+    save: edit + 3.7, // ⌘↩ で保存
     hoverMd: exp + 0.4,
     srt: exp + Math.min(dur.export * 0.55, 2.6), // 字幕(SRT)で書き出す
   }
