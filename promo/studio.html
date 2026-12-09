@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Live Transcribe — promo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  body { font-family: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #160a12; }
+
+  /* 壁紙: 色のにじみを 4 つ重ね、ゆっくり動かす */
+  .blob { position: absolute; border-radius: 50%; filter: blur(140px); will-change: transform; }
+  #b1 { width: 1300px; height: 1100px; background: #ff4d57; opacity: .85; }
+  #b2 { width: 1200px; height: 1000px; background: #ff9a4c; opacity: .75; }
+  #b3 { width: 1100px; height: 1100px; background: #7c3aed; opacity: .7; }
+  #b4 { width: 900px; height: 800px; background: #ec4899; opacity: .55; }
+  #grain { position: absolute; inset: 0; opacity: .16; mix-blend-mode: overlay; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='240' height='240' filter='url(%23n)'/></svg>"); }
+  #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(10,4,8,.55) 100%); }
+
+  .scene { position: absolute; inset: 0; opacity: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .h1 { font-size: 112px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; text-shadow: 0 8px 40px rgba(60,0,20,.35); }
+  .sub { font-size: 40px; font-weight: 600; color: rgba(255,255,255,.82); margin-top: 30px; }
+  .em { color: #fff3c4; }
+  .line { display: block; will-change: transform, opacity, filter; }
+  .latin { font-family: -apple-system, "SF Pro Display", sans-serif; }
+  .glass { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.28); backdrop-filter: blur(20px); box-shadow: 0 20px 60px rgba(40,0,20,.25); }
+
+  /* つかみ */
+  #wave { display: flex; align-items: center; gap: 10px; height: 240px; margin-bottom: 56px; }
+  #wave i { display: block; width: 12px; border-radius: 6px; background: #fff; }
+
+  /* ローカル */
+  .flow { display: flex; align-items: center; gap: 36px; margin-top: 64px; }
+  .node { width: 150px; height: 150px; border-radius: 38px; display: flex; align-items: center; justify-content: center; }
+  .node svg { width: 70px; height: 70px; }
+  .link { width: 180px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); position: relative; overflow: hidden; }
+  .link b { position: absolute; top: 0; bottom: 0; width: 70px; background: linear-gradient(90deg, transparent, #fff, transparent); }
+  .cloud { position: relative; opacity: .6; }
+  .cloud::after { content: ""; position: absolute; left: 14px; right: 14px; top: 50%; height: 7px; background: #fff; border-radius: 4px; transform: rotate(-35deg); box-shadow: 0 0 0 3px rgba(255,77,87,.9); }
+  .pill { display: inline-flex; align-items: center; gap: 18px; margin-top: 56px; padding: 18px 38px; border-radius: 999px; font-size: 34px; font-weight: 700; }
+  .pill code { font-family: "SF Mono", Menlo, monospace; font-size: 33px; }
+
+  /* アプリ */
+  #cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; will-change: transform; }
+  #win { position: absolute; border-radius: 18px; overflow: hidden; background: #fff; box-shadow: 0 50px 120px rgba(30,0,15,.55), 0 18px 40px rgba(30,0,15,.35), 0 0 0 1px rgba(0,0,0,.18); will-change: transform, opacity; }
+  .titlebar { position: absolute; left: 0; right: 0; top: 0; background: #ececee; border-bottom: 1px solid #d6d6da; display: flex; align-items: center; }
+  .titlebar .dots { display: flex; gap: 9px; margin-left: 18px; }
+  .titlebar .dots i { width: 14px; height: 14px; border-radius: 50%; display: block; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.2); }
+  .titlebar .title { position: absolute; left: 0; right: 0; text-align: center; font-size: 15px; font-weight: 700; color: #4b4b52; }
+  #screen { position: absolute; left: 0; display: block; }
+  #cursor { position: absolute; left: 0; top: 0; width: 26px; height: 26px; will-change: transform; filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)); }
+  #ripple { position: absolute; left: 0; top: 0; border-radius: 50%; border: 3px solid rgba(255,77,87,.9); background: rgba(255,77,87,.18); will-change: transform, opacity; }
+
+  /* 字幕 */
+  #cap { position: absolute; left: 0; right: 0; bottom: 58px; display: flex; justify-content: center; }
+  #cap span { padding: 18px 40px; border-radius: 22px; font-size: 42px; font-weight: 700; background: rgba(18,10,16,.72); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(18px); box-shadow: 0 20px 50px rgba(0,0,0,.35); will-change: transform, opacity; white-space: nowrap; }
+
+  /* エンド */
+  .logo { width: 156px; height: 156px; border-radius: 42px; background: #fff; display: flex; align-items: center; justify-content: center; gap: 9px; box-shadow: 0 30px 80px rgba(60,0,20,.4); margin-bottom: 46px; }
+  .logo i { width: 12px; border-radius: 6px; background: linear-gradient(180deg, #ff8a4c, #ff4d57); display: block; }
+  .url { margin-top: 46px; font-family: "SF Mono", Menlo, monospace; font-size: 34px; padding: 16px 34px; border-radius: 16px; }
+  .meta { margin-top: 24px; font-size: 26px; color: rgba(255,255,255,.75); letter-spacing: .04em; }
+
+  /* サムネイル */
+  #thumb { display: none; position: absolute; inset: 0; }
+  body.thumb #thumb { display: block; }
+  body.thumb .scene, body.thumb #cam, body.thumb #cap, body.thumb #fade { display: none; }
+  #thumb .txt { position: absolute; left: 110px; top: 0; bottom: 0; width: 800px; display: flex; flex-direction: column; justify-content: center; }
+  #thumb .badge { display: inline-flex; align-self: flex-start; align-items: center; gap: 12px; padding: 12px 24px; border-radius: 999px; font-size: 28px; font-weight: 700; margin-bottom: 36px; }
+  #thumb .badge i { width: 14px; height: 14px; border-radius: 50%; background: #fff; display: block; }
+  #thumb h1 { font-size: 124px; font-weight: 800; line-height: 1.04; letter-spacing: -0.02em; }
+  #thumb .tag { font-size: 52px; font-weight: 800; line-height: 1.3; margin-top: 30px; }
+  #thumb .small { font-size: 28px; color: rgba(255,255,255,.8); margin-top: 30px; }
+  #thumb .shot { position: absolute; left: 960px; top: 170px; width: 1180px; border-radius: 18px; overflow: hidden; box-shadow: 0 50px 120px rgba(30,0,15,.55), 0 0 0 1px rgba(0,0,0,.18); transform: perspective(2200px) rotateY(-12deg) rotateX(4deg); transform-origin: 0 50%; background: #fff; }
+  #thumb .shot img { display: block; width: 100%; }
+  #fade { position: absolute; inset: 0; background: #000; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="blob" id="b1"></div><div class="blob" id="b2"></div><div class="blob" id="b3"></div><div class="blob" id="b4"></div>
+  <div id="grain"></div><div id="vignette"></div>
+
+  <section class="scene" id="s1">
+    <div id="wave"></div>
+    <div class="h1"><span class="line" id="s1a">会議の会話を、</span><span class="line" id="s1b">この Mac で<span class="em">文字</span>に。</span></div>
+  </section>
+
+  <section class="scene" id="s2">
+    <div class="h1"><span class="line" id="s2a">クラウドに送らない。</span></div>
+    <div class="sub"><span class="line" id="s2b">文字起こしは、この Mac の中だけで。</span></div>
+    <div class="flow" id="s2flow">
+      <div class="node glass"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+      <div class="link"><b id="pulse1"></b></div>
+      <div class="node glass" style="background: rgba(255,255,255,.3); border-color: #fff"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+      <div class="link" style="opacity:.35"></div>
+      <div class="node glass cloud"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z"/></svg></div>
+    </div>
+    <div class="pill glass" id="s2pill"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>送信先は <code>127.0.0.1</code> だけ</div>
+  </section>
+
+  <div id="cam">
+    <div id="win">
+      <div class="titlebar"><div class="dots"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></div><div class="title">Live Transcribe</div></div>
+      <img id="screen" alt="">
+      <div id="ripple"></div>
+      <svg id="cursor" viewBox="0 0 24 24"><path d="M5 2.5v17.2l4.3-4.1 2.9 6.6 3-1.3-2.9-6.5h6z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    </div>
+  </div>
+  <div id="cap"><span id="capText"></span></div>
+
+  <section class="scene" id="s6">
+    <div class="logo" id="logo"></div>
+    <div class="h1 latin"><span class="line" id="s6a">Live Transcribe</span></div>
+    <div class="sub"><span class="line" id="s6b">会議の会話を、この Mac で文字に。</span></div>
+    <div class="url glass" id="s6c">github.com/y-migita/cohere-transcribe-app</div>
+    <div class="meta" id="s6d">MIT License ・ macOS(Apple Silicon)・ ナレーション: Irodori-TTS</div>
+  </section>
+
+  <div id="thumb">
+    <div class="txt">
+      <div class="badge glass"><i></i>macOS ・ ローカル完結</div>
+      <h1 class="latin">Live<br>Transcribe</h1>
+      <div class="tag">会議の会話を、<br>この Mac で<span class="em">文字</span>に。</div>
+      <div class="small">Cohere Transcribe 2 ・ 話者分離 ・ MIT License</div>
+    </div>
+    <div class="shot"><img id="thumbImg" alt=""></div>
+  </div>
+  <div id="fade"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const prog = (t, a, b) => clamp((t - a) / (b - a))
+const outCubic = (x) => 1 - Math.pow(1 - x, 3)
+const outExpo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x))
+const inOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
+const outBack = (x) => { const c = 1.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2) }
+const life = (t, a, b, d = 0.6, d2 = 0.45) => outCubic(prog(t, a, a + d)) * (1 - inOut(prog(t, b, b + d2)))
+function rise(el, t, a, b, dist = 40, d = 0.75) {
+  const p = outExpo(prog(t, a, a + d))
+  const q = inOut(prog(t, b, b + 0.45))
+  el.style.opacity = p * (1 - q)
+  el.style.transform = `translateY(${(1 - p) * dist - q * 20}px)`
+  el.style.filter = `blur(${(1 - p) * 12 + q * 10}px)`
+}
+
+// ---- 窓の置き方(アプリの 1280x800 を 1.05 倍で置く)----
+const APP_W = 1280, APP_H = 800, S = 1.05, TB = 36
+const WIN = { w: APP_W * S, h: APP_H * S + TB }
+WIN.x = (1920 - WIN.w) / 2
+WIN.y = 52
+Object.assign($("win").style, { left: `${WIN.x}px`, top: `${WIN.y}px`, width: `${WIN.w}px`, height: `${WIN.h}px` })
+$("win").querySelector(".titlebar").style.height = `${TB}px`
+Object.assign($("screen").style, { top: `${TB}px`, width: `${APP_W * S}px`, height: `${APP_H * S}px` })
+// アプリの座標(CSS px)→ 窓の中の座標
+const inWin = (x, y) => ({ x: x * S, y: TB + y * S })
+
+const BARS = 56
+for (let i = 0; i < BARS; i++) $("wave").appendChild(document.createElement("i"))
+const waveBars = [...$("wave").children]
+const logoBars = []
+for (let i = 0; i < 5; i++) { const b = document.createElement("i"); $("logo").appendChild(b); logoBars.push(b) }
+
+let TL = null, EV = null, CAM = null, CUR = null
+
+// カメラの狙い(アプリの座標で、どこを何倍で見るか)。時刻は動画の秒
+function cameraKeys() {
+  const A = TL.actions, L = Object.fromEntries(TL.lines.map((l) => [l.id, l]))
+  const ev = (name) => EV.events.find((e) => e.name === name)
+  const r = (name) => EV.rects[name]
+  const mid = (o) => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 })
+  const whole = { x: (960 - WIN.x) / S, y: (540 - WIN.y - TB) / S, z: 1 } // 等倍で窓がもとの位置に来る狙い
+  const rec = ev("record"), retry = ev("retry"), play = ev("play"), srt = ev("srt")
+  const tr = r("transcript"), ed = r("editor"), ft = r("footer")
+  return [
+    { t: -1, ...whole },
+    { t: A.record - 0.7, x: rec.x - 120, y: rec.y + 120, z: 1.55 }, // 録音開始に寄る
+    { t: A.record + 0.9, x: 600, y: 230, z: 1.5 }, // 行が出てくるところ
+    { t: L.speaker.start - 0.1, x: 470, y: 220, z: 1.95 }, // 話者のラベル
+    { t: A.retry - 1.1, x: retry.x - 220, y: retry.y + 20, z: 1.8 }, // 再実行
+    { t: A.stop - 0.5, ...whole }, // 止めて全体を見せる
+    { t: A.play - 0.35, x: 560, y: 520, z: 1.3, c: 0 }, // 再生中の行と再生バーを一緒に(字幕は窓の下)
+    { t: A.edit - 0.8, x: mid(ed).x, y: mid(ed).y - 10, z: 1.75 }, // 区間の編集
+    { t: A.save + 0.9, x: 600, y: 230, z: 1.45 }, // 直った行
+    { t: A.hoverMd - 0.6, x: srt.x - 400, y: ft.y - 175, z: 1.6, c: 0 }, // 書き出し(窓の下の端と壁紙まで見せ、字幕は窓の下に出す)
+    { t: TL.scenes.appEnd - 0.6, ...whole },
+  ]
+}
+
+// ばね(臨界減衰)で 1 フレームずつ追いかけ、全フレーム分を先に計算しておく
+function simulate(keys, from, to, fps, omega) {
+  const out = []
+  let k = 0
+  keys = keys.map((k) => ({ c: 1, ...k }))
+  let p = { x: keys[0].x, y: keys[0].y, z: keys[0].z, c: 1 }, v = { x: 0, y: 0, z: 0, c: 0 }
+  const dt = 1 / fps
+  for (let i = 0; from + i * dt <= to + 1e-6; i++) {
+    const t = from + i * dt
+    while (k + 1 < keys.length && keys[k + 1].t <= t) k++
+    const g = keys[k]
+    for (const a of ["x", "y", "z", "c"]) {
+      const w = a === "z" ? omega * 0.9 : omega
+      const acc = w * w * (g[a] - p[a]) - 2 * w * v[a]
+      v[a] += acc * dt
+      p[a] += v[a] * dt
+    }
+    out.push({ ...p })
+  }
+  return out
+}
+
+// カーソルの通り道: 各イベントの時刻に、その場所へ着く
+function cursorAt(t) {
+  const evs = EV.events
+  let prev = evs[0]
+  for (let i = 1; i < evs.length; i++) {
+    const e = evs[i]
+    const dist = Math.hypot(e.x - prev.x, e.y - prev.y)
+    const travel = clamp(dist / 700, 0.45, 1.0)
+    const start = Math.max(prev.t + 0.1, e.t - travel)
+    if (t < start) return { x: prev.x, y: prev.y }
+    if (t < e.t) {
+      const m = inOut(prog(t, start, e.t))
+      const lift = Math.sin(m * Math.PI) * Math.min(40, dist * 0.08)
+      return { x: prev.x + (e.x - prev.x) * m, y: prev.y + (e.y - prev.y) * m - lift }
+    }
+    prev = e
+  }
+  return { x: prev.x, y: prev.y }
+}
+
+window.setup = (timeline, events, base) => {
+  TL = timeline
+  EV = events
+  window.FRAME_BASE = base
+  const fps = TL.fps
+  CAM = simulate(cameraKeys(), EV.t0, EV.t0 + (EV.frames - 1) / fps, fps, 5.2)
+}
+
+let lastSrc = ""
+async function setScreen(i) {
+  const n = clamp(i, 0, EV.frames - 1)
+  const src = `${window.FRAME_BASE}/${String(n).padStart(4, "0")}.jpg`
+  if (src === lastSrc) return
+  const img = new Image()
+  img.src = src
+  await img.decode()
+  $("screen").src = src
+  await $("screen").decode()
+  lastSrc = src
+}
+
+window.render = async (t) => {
+  const sc = TL.scenes
+  // 壁紙
+  $("b1").style.transform = `translate(${-380 + Math.sin(t * 0.21) * 220}px, ${-420 + Math.cos(t * 0.17) * 160}px)`
+  $("b2").style.transform = `translate(${1050 + Math.cos(t * 0.19) * 240}px, ${420 + Math.sin(t * 0.23) * 150}px)`
+  $("b3").style.transform = `translate(${1150 + Math.sin(t * 0.15 + 1) * 200}px, ${-560 + Math.cos(t * 0.2) * 140}px)`
+  $("b4").style.transform = `translate(${-200 + Math.cos(t * 0.18 + 2) * 220}px, ${520 + Math.sin(t * 0.16) * 120}px)`
+
+  // ---- 1: つかみ ----
+  const s1end = sc.local - 0.1
+  $("s1").style.opacity = life(t, 0, s1end, 0.5)
+  rise($("s1a"), t, 0.4, s1end)
+  rise($("s1b"), t, 1.0, s1end)
+  waveBars.forEach((b, i) => {
+    const x = (i - BARS / 2) / (BARS / 2)
+    const envl = Math.exp(-x * x * 2.4)
+    const v = 0.5 + 0.5 * Math.sin(t * 5.2 + i * 0.55) * Math.sin(t * 2.3 + i * 0.21 + 1)
+    b.style.height = `${12 + 210 * envl * v * outCubic(prog(t, 0, 1.2))}px`
+    b.style.opacity = 0.35 + 0.65 * envl
+  })
+
+  // ---- 2: ローカル ----
+  const s2a = sc.local, s2end = sc.app - 0.35
+  $("s2").style.opacity = life(t, s2a, s2end, 0.35)
+  rise($("s2a"), t, s2a + 0.1, s2end)
+  rise($("s2b"), t, s2a + 0.5, s2end)
+  const f = outExpo(prog(t, s2a + 0.8, s2a + 1.6))
+  $("s2flow").style.opacity = f * (1 - inOut(prog(t, s2end, s2end + 0.4)))
+  $("s2flow").style.transform = `translateY(${(1 - f) * 30}px)`
+  $("pulse1").style.left = `${-70 + ((t * 170) % 250)}px`
+  const pp = outBack(prog(t, s2a + 1.4, s2a + 2.0))
+  $("s2pill").style.opacity = prog(t, s2a + 1.4, s2a + 1.8) * (1 - inOut(prog(t, s2end, s2end + 0.4)))
+  $("s2pill").style.transform = `scale(${0.8 + 0.2 * pp})`
+
+  // ---- 3: アプリ ----
+  const inApp = t >= EV.t0 && t <= EV.t0 + (EV.frames - 1) / TL.fps
+  $("cam").style.display = inApp ? "block" : "none"
+  if (inApp) {
+    const i = Math.round((t - EV.t0) * TL.fps)
+    await setScreen(i)
+    // 入り: 下から少し傾いて起き上がる。出: 小さくなって消える
+    const w = outExpo(prog(t, sc.app, sc.app + 1.1))
+    const o = inOut(prog(t, sc.appEnd, sc.appEnd + 0.8))
+    $("win").style.opacity = prog(t, sc.app, sc.app + 0.35) * (1 - o)
+    $("win").style.transform = `translateY(${(1 - w) * 260 + o * 30}px) scale(${(0.9 + 0.1 * w) * (1 - 0.08 * o)})`
+    // カメラ
+    const c = CAM[clamp(i, 0, CAM.length - 1)]
+    const p = inWin(c.x, c.y)
+    const P = { x: WIN.x + p.x, y: WIN.y + p.y }
+    const z = c.z
+    // 狙いを画面の中央に置く。ただし寄っているときは窓の端が内側に入らないように、
+    // 引いているときは窓がはみ出さないように止める(どちらも同じ式で連続につながる)
+    const fit = (want, lo, hi, size) => {
+      const a = size - z * hi, b = -z * lo
+      // c が 0 に近いほど止めない(窓の外の壁紙まで見せる)
+      return want + (clamp(want, Math.min(a, b), Math.max(a, b)) - want) * clamp(c.c)
+    }
+    const tx = fit(960 - z * P.x, WIN.x, WIN.x + WIN.w, 1920)
+    const ty = fit(540 - z * P.y, WIN.y, WIN.y + WIN.h, 1080)
+    $("cam").style.transform = `translate(${tx}px, ${ty}px) scale(${z})`
+    // カーソルと押した跡
+    const cu = cursorAt(t)
+    const cp = inWin(cu.x, cu.y)
+    const click = EV.events.filter((e) => e.kind === "click" && t >= e.t - 0.08 && t < e.t + 0.6).pop()
+    const press = click ? 1 - 0.18 * Math.sin(clamp((t - click.t + 0.08) / 0.24) * Math.PI) : 1
+    const cv = prog(t, sc.app + 0.6, sc.app + 1.0) * (1 - prog(t, sc.appEnd - 0.4, sc.appEnd))
+    $("cursor").style.opacity = cv
+    $("cursor").style.transform = `translate(${cp.x - 6}px, ${cp.y - 3}px) scale(${press})`
+    $("cursor").style.transformOrigin = "6px 3px"
+    if (click && t >= click.t) {
+      const k = prog(t, click.t, click.t + 0.55)
+      const rp = inWin(click.x, click.y)
+      const r = 10 + 46 * outCubic(k)
+      Object.assign($("ripple").style, { width: `${r * 2}px`, height: `${r * 2}px`, opacity: (1 - k) * cv, transform: `translate(${rp.x - r}px, ${rp.y - r}px)` })
+    } else $("ripple").style.opacity = 0
+  }
+
+  // 字幕(アプリの場面の台詞だけ)
+  const capLines = TL.lines.filter((l) => !["intro", "local", "outro"].includes(l.id))
+  const cur = capLines.find((l) => t >= l.start - 0.15 && t < l.end + 0.5)
+  if (cur) {
+    $("capText").textContent = cur.caption
+    const a = outExpo(prog(t, cur.start - 0.15, cur.start + 0.35))
+    const b = inOut(prog(t, cur.end + 0.2, cur.end + 0.5))
+    $("capText").style.opacity = a * (1 - b)
+    $("capText").style.transform = `translateY(${(1 - a) * 24 + b * 8}px) scale(${0.96 + 0.04 * a})`
+  } else $("capText").style.opacity = 0
+
+  // ---- 4: エンドカード ----
+  const s6 = sc.outro
+  $("s6").style.opacity = life(t, s6, 999, 0.4)
+  const lg = outBack(prog(t, s6 + 0.1, s6 + 0.8))
+  $("logo").style.transform = `scale(${0.5 + 0.5 * lg})`
+  $("logo").style.opacity = prog(t, s6 + 0.1, s6 + 0.4)
+  logoBars.forEach((b, i) => { b.style.height = `${26 + 52 * Math.abs(Math.sin(t * 4 + i * 0.9)) * (0.6 + 0.4 * Math.sin(i * 1.3 + 1) ** 2)}px` })
+  rise($("s6a"), t, s6 + 0.4, 999)
+  rise($("s6b"), t, s6 + 0.8, 999)
+  rise($("s6c"), t, s6 + 1.2, 999, 24)
+  rise($("s6d"), t, s6 + 1.5, 999, 24)
+
+  $("fade").style.opacity = Math.max(1 - prog(t, 0, 0.5), inOut(prog(t, TL.length - 0.9, TL.length)))
+}
+
+// ?thumb=app/0123.jpg でサムネイル(右側の画面はそのフレーム)
+const thumb = new URLSearchParams(location.search).get("thumb")
+if (thumb) {
+  document.body.classList.add("thumb")
+  $("thumbImg").src = thumb
+  $("b1").style.transform = "translate(-380px, -420px)"
+  $("b2").style.transform = "translate(1050px, 420px)"
+  $("b3").style.transform = "translate(1150px, -560px)"
+  $("b4").style.transform = "translate(-200px, 520px)"
+}
+</script>
+</body>
+</html>

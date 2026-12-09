@@ -1,0 +1,14 @@
+{
+  "voice": "落ち着いた、明るく聞き取りやすい声の大人の女性",
+  "style": "製品紹介のナレーション。はっきりと、少しゆっくり話す",
+  "lines": [
+    { "id": "intro",   "seed": 1, "caption": "会議の会話を、この Mac で文字に。", "tts": "[warm, smiling narration]会議の会話を、このマックで文字に。[brief pause]ライブ・トランスクライブです。" },
+    { "id": "local",   "seed": 1, "caption": "文字起こしは Mac の中だけ。クラウドに送りません。", "tts": "[calm, clear narration]文字起こしは、マックの中だけで動きます。[brief pause]音声を、クラウドには送りません。" },
+    { "id": "record",  "seed": 1, "caption": "話したそばから、文字になる。", "tts": "[warm, clear narration]録音を始めると、話したそばから、文字になります。" },
+    { "id": "speaker", "seed": 1, "caption": "話者も自動で振り分け。", "tts": "[warm, clear narration]誰が話したかも、自動で振り分けます。" },
+    { "id": "retry",   "seed": 1, "caption": "失敗した区間は、その場で再実行。", "tts": "[calm, clear narration]うまくいかなかった区間は、その場で、再実行できます。" },
+    { "id": "edit",    "seed": 1, "caption": "聞き返しながら、その場で直す。", "tts": "[warm, clear narration]録音を止めたら、音声を聞き返しながら、[brief pause]文字や話者を、その場で直せます。" },
+    { "id": "export",  "seed": 1, "caption": "Markdown に自動保存。字幕やテキストにも。", "tts": "[warm, clear narration]議事録は、マークダウンに自動で保存。[brief pause]字幕やテキストにも、書き出せます。" },
+    { "id": "outro",   "seed": 1, "caption": "Live Transcribe", "tts": "[warm, smiling narration]ライブ・トランスクライブ。[brief pause]ギットハブで、公開中です。" }
+  ]
+}
