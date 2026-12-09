@@ -71,7 +71,7 @@ test("モデルの変更が settings.json に保存される", async ({ page }) 
   expect(saved().model).toBe(MODEL)
 })
 
-test("録音→区切って送信→失敗の再送→停止→自動保存まで通る", async ({ page }) => {
+test("録音→区切って送信→失敗の再実行→停止→自動保存まで通る", async ({ page }) => {
   await openApp(page)
   const transcript = page.getByRole("region", { name: "文字起こし" })
 
@@ -88,9 +88,9 @@ test("録音→区切って送信→失敗の再送→停止→自動保存ま�
   // 文字起こしを終えたら、録音全体の話者を分けてから止まる
   await expect(page.getByText("停止中")).toBeVisible({ timeout: 20_000 })
 
-  await transcript.getByRole("button", { name: "再送" }).click()
+  await transcript.getByRole("button", { name: "再実行" }).click()
   await expect(transcript.getByText("E2E 発話 1")).toBeVisible({ timeout: 20_000 })
-  await expect(transcript.getByRole("button", { name: "再送" })).toHaveCount(0)
+  await expect(transcript.getByRole("button", { name: "再実行" })).toHaveCount(0)
 
   // 画面には 3 区間の本文が 1 回ずつ、順番どおりに、話者を付けて出ている。
   // 偽の話者分離は 10 秒ごとに話者 1・2 を交互に割り当てる(区間は 0〜10・10〜20・20〜25 秒)。

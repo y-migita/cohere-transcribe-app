@@ -38,7 +38,7 @@ test("本物のモデルで音声ファイルを文字起こしし、話者を�
 
   const transcript = page.getByRole("region", { name: "文字起こし" })
   console.log(`--- 画面の文字起こし ---\n${await transcript.innerText()}`)
-  await expect(transcript.getByRole("button", { name: "再送" })).toHaveCount(0) // 失敗した区間がない
+  await expect(transcript.getByRole("button", { name: "再実行" })).toHaveCount(0) // 失敗した区間がない
 
   const status = await page.evaluate(() => (window as any).go.main.App.GetStatus())
   const segments: { status: string; text: string; utterances?: { speaker: number }[] }[] = status.segments ?? []

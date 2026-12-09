@@ -378,7 +378,7 @@ func (a *App) leaveGuard(rec *recording, discard int, next string) (string, bool
 		}
 	}
 	if n := rec.session.RetryableFailed(); n > max(discard, 0) {
-		parts = append(parts, fmt.Sprintf("文字起こしに失敗した区間が %d 件あり、まだ再送できます。", n))
+		parts = append(parts, fmt.Sprintf("文字起こしに失敗した区間が %d 件あり、まだ再実行できます。", n))
 	}
 	if len(parts) == 0 {
 		return "", true
@@ -1152,10 +1152,10 @@ func (a *App) Retry(seq int) error {
 	switch {
 	case a.quitting:
 		a.mu.Unlock()
-		return errors.New("アプリを閉じているところなので、再送はできません")
+		return errors.New("アプリを閉じているところなので、再実行はできません")
 	case rec == nil || a.state == stateStarting:
 		a.mu.Unlock()
-		return errors.New("再送できる区間がありません")
+		return errors.New("再実行できる区間がありません")
 	}
 	a.retrying++
 	reserved := a.state == live.StateIdle

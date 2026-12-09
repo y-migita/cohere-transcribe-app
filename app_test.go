@@ -530,7 +530,7 @@ func TestCloseTimeoutCancelsSavesAndQuits(t *testing.T) {
 		t.Fatal("closing while busy must be prevented")
 	}
 	// 期限で打ち切った区間はまだ再送できるので、終了を取りやめて知らせる
-	waitFor(t, "再送できる区間の知らせ", func() bool { return strings.Contains(h.app.GetStatus().Error, "まだ再送できます") })
+	waitFor(t, "再送できる区間の知らせ", func() bool { return strings.Contains(h.app.GetStatus().Error, "まだ再実行できます") })
 	time.Sleep(100 * time.Millisecond)
 	if n := h.quitCount(); n != 0 {
 		t.Fatalf("再送できる音声を残したまま終了した (quits=%d)", n)
@@ -635,7 +635,7 @@ func TestCloseDeadlineSettlesSegmentsEvenIfServerIgnoresCancel(t *testing.T) {
 	}
 	waitFor(t, "送信開始", func() bool { return c.calls.Load() > 0 })
 	h.app.beforeClose(context.Background())
-	waitFor(t, "再送できる区間の知らせ", func() bool { return strings.Contains(h.app.GetStatus().Error, "まだ再送できます") })
+	waitFor(t, "再送できる区間の知らせ", func() bool { return strings.Contains(h.app.GetStatus().Error, "まだ再実行できます") })
 	if h.app.beforeClose(context.Background()) {
 		t.Error("知らせたあとは、もう一度閉じれば終了できること")
 	}
@@ -856,7 +856,7 @@ func TestStartWithUnsavedOrFailedPreviousAsksFirst(t *testing.T) {
 	h.client.mu.Unlock()
 
 	// 画面が失敗に気づいていなくても(discardFailed=false)、Go 側で一度止める
-	if _, err := h.app.Start("次の会議", 0); err == nil || !strings.Contains(err.Error(), "まだ再送できます") {
+	if _, err := h.app.Start("次の会議", 0); err == nil || !strings.Contains(err.Error(), "まだ再実行できます") {
 		t.Fatalf("err = %v", err)
 	}
 	if st := h.app.GetStatus(); st.File != first.File {
@@ -998,7 +998,7 @@ func TestConcurrentIdleNoticesDoNotSkipTheWarning(t *testing.T) {
 	if n := h.quitCount(); n != 0 {
 		t.Fatalf("知らせを出す前に終了した (quits=%d)", n)
 	}
-	if !strings.Contains(h.app.GetStatus().Error, "まだ再送できます") {
+	if !strings.Contains(h.app.GetStatus().Error, "まだ再実行できます") {
 		t.Errorf("error = %q", h.app.GetStatus().Error)
 	}
 	h.mu.Lock()
@@ -1081,7 +1081,7 @@ func TestCloseDeadlineWithHungSaveDirStillQuits(t *testing.T) {
 		t.Fatal("録音中は閉じるのを止めること")
 	}
 	// 期限で打ち切り、保存できていない本文は退避して知らせる(終了はまだしない)
-	waitFor(t, "知らせ", func() bool { return strings.Contains(h.app.GetStatus().Error, "まだ再送できます") })
+	waitFor(t, "知らせ", func() bool { return strings.Contains(h.app.GetStatus().Error, "まだ再実行できます") })
 	if h.quitCount() != 0 {
 		t.Fatal("知らせる前に終了した")
 	}

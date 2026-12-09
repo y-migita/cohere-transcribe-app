@@ -34,7 +34,7 @@ test("確定・処理中・失敗の区間をそれぞれの形で並べる", ()
 
 test("失敗した区間の再送ボタンはその seq で Retry を呼ぶ", async () => {
   render(<TranscriptView recording={false} speaking={false} segments={[seg(0), seg(7, { status: "failed", error: "x" })]} />)
-  const buttons = screen.getAllByRole("button", { name: "再送" })
+  const buttons = screen.getAllByRole("button", { name: "再実行" })
   expect(buttons).toHaveLength(1)
   await userEvent.click(buttons[0])
   expect(app.Retry).toHaveBeenCalledWith(7)

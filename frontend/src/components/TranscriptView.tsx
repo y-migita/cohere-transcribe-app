@@ -81,11 +81,11 @@ function SegmentRow({ segment: s }: { segment: Segment }) {
           </p>
           <Button
             onClick={() =>
-              Retry(s.seq).catch((e) => toast.error("再送できませんでした", { description: errorMessage(e) }))
+              Retry(s.seq).catch((e) => toast.error("再実行できませんでした", { description: errorMessage(e) }))
             }
           >
             <RotateCwIcon className="size-4" aria-hidden="true" />
-            再送
+            再実行
           </Button>
         </div>
       )}

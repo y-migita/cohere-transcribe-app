@@ -435,7 +435,7 @@ func (s *Session) Retry(seq int) error {
 	seg, ok := s.segments[seq]
 	if !ok || seg.Status != StatusFailed {
 		s.mu.Unlock()
-		return fmt.Errorf("区間 %d は再送できません", seq)
+		return fmt.Errorf("区間 %d は再実行できません", seq)
 	}
 	if _, ok := s.audioBuf[seq]; !ok {
 		s.mu.Unlock()

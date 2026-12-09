@@ -160,11 +160,11 @@ test("続けて届いた別々のエラーは、両方とも知らせる", async
   await renderApp()
   emitMany("live:state", [
     { ...idleStatus, rev: 1, error: "自動保存に失敗しました", errorId: 1 },
-    { ...idleStatus, rev: 2, error: "まだ再送できます", errorId: 2 },
+    { ...idleStatus, rev: 2, error: "まだ再実行できます", errorId: 2 },
   ])
   // 見出しは前のテストの知らせと同じなので、本文をそれぞれ確かめる
   expect(await screen.findByText("自動保存に失敗しました")).toBeTruthy()
-  expect(await screen.findByText("まだ再送できます")).toBeTruthy()
+  expect(await screen.findByText("まだ再実行できます")).toBeTruthy()
 })
 
 test("録音中に送信待ちがたまったら、件数を出す", async () => {
